@@ -15,7 +15,28 @@
  * zoomed in far enough for them to read.
  */
 
-export type PlaceKey = 'ajax' | 'barrie' | 'milton' | 'cambridge' | 'oshawa'
+export type PlaceKey =
+  | 'ajax'
+  | 'barrie'
+  | 'milton'
+  | 'cambridge'
+  | 'oshawa'
+  // Durham Region's other lower-tier towns.
+  | 'whitby'
+  | 'pickering'
+  | 'clarington'
+  // Halton Region.
+  | 'burlington'
+  | 'oakville'
+  | 'halton-hills'
+  // Waterloo Region.
+  | 'kitchener'
+  | 'waterloo'
+  // Simcoe County / adjacent.
+  | 'innisfil'
+  | 'new-tecumseth'
+  | 'orillia'
+  | 'wasaga-beach'
 
 export const OVERLAY_GROUPS = ['Planning', 'Parks & trails', 'Infrastructure', 'Context'] as const
 export type OverlayGroup = (typeof OVERLAY_GROUPS)[number]
@@ -71,6 +92,35 @@ const MILTON = 'https://api.milton.ca/arcgis/rest/services'
 /** Cambridge's layers: the City's own server, plus hosted services on ArcGIS Online. */
 const CAMBRIDGE = 'https://maps.cambridge.ca/arcgispub03/rest/services'
 const CAMBRIDGE_HOST = 'https://services5.arcgis.com/LTaPSxJTf948f8sm/arcgis/rest/services'
+
+/**
+ * The rest of Durham Region. Whitby's and Pickering's layers live on ArcGIS
+ * Online (Whitby has no public zoning service at all), Clarington's on its own
+ * hosted org. Ajax, Oshawa and Durham's regional records are covered elsewhere.
+ */
+const WHITBY = 'https://services5.arcgis.com/ATdLnvuMRJk8AGkQ/arcgis/rest/services'
+const PICKERING = 'https://services8.arcgis.com/PE9fNg6S0CDTs96v/arcgis/rest/services/OpenData/FeatureServer'
+const PICKERING_ZONING =
+  'https://services3.arcgis.com/0o8QNvTvT8ZVNsRw/arcgis/rest/services/City_of_Pickering_Draft_Zoning_Bylaw/FeatureServer'
+const PICKERING_ROADS = 'https://maps.pickering.ca/arcgisinter/rest/services/public/General_Map_Public/MapServer'
+const CLARINGTON = 'https://services6.arcgis.com/rtNHzl5XDmZaetYm/arcgis/rest/services'
+
+/** Halton Region's towns. */
+const BURLINGTON = 'https://mapping.burlington.ca/arcgisweb/rest/services/COB'
+const OAKVILLE = 'https://maps.oakville.ca/oakgis/rest/services/SBS'
+const HALTON_HILLS = 'https://map.haltonhills.ca/awse/rest/services'
+
+/**
+ * Waterloo Region's cities. Kitchener serves a clean zoning layer off its own
+ * mobile server; Waterloo publishes no public zoning service, so its pack is
+ * context only.
+ */
+const KITCHENER = 'https://opmobile.kitchener.ca/mobile/rest/services'
+const KITCHENER_HOST = 'https://services1.arcgis.com/qAo1OsXi67t7XgmS/arcgis/rest/services'
+const WATERLOO = 'https://services.arcgis.com/ZpeBVw5o1kjit7LT/arcgis/rest/services'
+
+/** Simcoe County's lower-tier towns, all served off the County's ArcGIS host. */
+const SIMCOE = 'https://maps.simcoe.ca/arcgis/rest/services'
 
 export const OVERLAY_PACKS: Record<PlaceKey, OverlayPack> = {
   ajax: {
@@ -660,6 +710,654 @@ export const OVERLAY_PACKS: Record<PlaceKey, OverlayPack> = {
         labelMinZoom: 13.5,
         fillOpacity: 0.26,
         defaultOn: true
+      }
+    ]
+  },
+
+  whitby: {
+    // The Town's extent, so an empty Whitby map frames it.
+    bounds: [
+      [-79.053014, 43.831795],
+      [-78.875563, 44.030419]
+    ],
+    layers: [
+      /* ---------------------------- parks & trails ---------------------------- */
+      // Whitby publishes zoning only on an internal host, so — unlike the other
+      // towns — this pack carries no Planning layer.
+      {
+        id: 'whitby-parks',
+        group: 'Parks & trails',
+        label: 'Parks',
+        kind: 'fill',
+        color: '#15803d',
+        url: `${WHITBY}/WhitbyParks/FeatureServer/0`, // Parks and Open Spaces (529)
+        labelField: 'PARK_NAME',
+        labelMinZoom: 14,
+        fillOpacity: 0.3,
+        defaultOn: true
+      },
+
+      /* -------------------------------- context -------------------------------- */
+      {
+        id: 'whitby-roads',
+        group: 'Context',
+        label: 'Road segments',
+        kind: 'line',
+        color: '#475569',
+        url: `${WHITBY}/WhitbySLRN/FeatureServer/0`, // Street centreline (3,995)
+        labelField: 'ROAD_NAME',
+        labelMinZoom: 15,
+        minZoom: 13
+      },
+      {
+        id: 'whitby-address',
+        group: 'Context',
+        label: 'Address points',
+        kind: 'circle',
+        color: '#64748b',
+        url: `${WHITBY}/WhitbyAddresses/FeatureServer/0`, // Addresses (49,237)
+        labelField: 'ADDRESS',
+        labelMinZoom: 17,
+        minZoom: 16,
+        radius: 2.2,
+        bbox: true
+      }
+    ]
+  },
+
+  pickering: {
+    // The City's extent, so an empty Pickering map frames it.
+    bounds: [
+      [-79.265755, 43.794461],
+      [-79.006417, 44.01771]
+    ],
+    layers: [
+      /* ------------------------------- planning ------------------------------ */
+      {
+        id: 'pickering-zoning',
+        group: 'Planning',
+        label: 'Zoning By-Law',
+        kind: 'fill',
+        color: '#6d28d9',
+        // The City's Interactive Zoning Map reads this layer from its consultant's org.
+        url: `${PICKERING_ZONING}/1`, // Draft Zoning By-Law (3,345)
+        labelField: 'ZONING_CODE_BASE',
+        labelMinZoom: 13.5,
+        fillOpacity: 0.26,
+        defaultOn: true
+      },
+
+      /* ---------------------------- parks & trails ---------------------------- */
+      {
+        id: 'pickering-parks',
+        group: 'Parks & trails',
+        label: 'Parks',
+        kind: 'fill',
+        color: '#15803d',
+        url: `${PICKERING}/10`, // Parks (198)
+        labelField: 'PARKNAME',
+        labelMinZoom: 14,
+        fillOpacity: 0.3,
+        defaultOn: true
+      },
+
+      /* -------------------------------- context -------------------------------- */
+      {
+        id: 'pickering-roads',
+        group: 'Context',
+        label: 'Road segments',
+        kind: 'line',
+        color: '#475569',
+        url: `${PICKERING_ROADS}/5`, // Road centreline (2,795)
+        labelField: 'FULL_NAME',
+        labelMinZoom: 15,
+        minZoom: 13
+      },
+      {
+        id: 'pickering-address',
+        group: 'Context',
+        label: 'Address points',
+        kind: 'circle',
+        color: '#64748b',
+        url: `${PICKERING}/0`, // Municipal address (42,778)
+        labelField: 'LABEL2',
+        labelMinZoom: 17,
+        minZoom: 16,
+        radius: 2.2,
+        bbox: true
+      }
+    ]
+  },
+
+  clarington: {
+    // The Municipality's extent, so an empty Clarington map frames it.
+    bounds: [
+      [-78.871906, 43.866878],
+      [-78.437086, 44.098641]
+    ],
+    layers: [
+      /* ------------------------------- planning ------------------------------ */
+      {
+        id: 'clarington-zoning',
+        group: 'Planning',
+        label: 'Zoning By-Law 84-63',
+        kind: 'fill',
+        color: '#6d28d9',
+        url: `${CLARINGTON}/Clarington_Zoning_ByLaw_84_63_publicview/FeatureServer/0`, // (2,714)
+        labelField: 'Zoning',
+        labelMinZoom: 13.5,
+        fillOpacity: 0.26,
+        defaultOn: true
+      },
+      {
+        id: 'clarington-zoning-2005',
+        group: 'Planning',
+        label: 'Zoning By-Law 2005-109',
+        kind: 'fill',
+        color: '#7c3aed',
+        // Clarington's zoning is split across two by-laws; both are needed to cover the whole town.
+        url: `${CLARINGTON}/Clarington_Zoning_ByLaws_2005_103_publicview/FeatureServer/0`, // (616)
+        labelField: 'Zoning',
+        labelMinZoom: 13.5,
+        fillOpacity: 0.26,
+        defaultOn: true
+      },
+
+      /* ---------------------------- parks & trails ---------------------------- */
+      {
+        id: 'clarington-parks',
+        group: 'Parks & trails',
+        label: 'Parks',
+        kind: 'fill',
+        color: '#15803d',
+        url: `${CLARINGTON}/Parks_Point_Symbol_public_view/FeatureServer/0`, // Park parcels (108)
+        labelField: 'NAME',
+        labelMinZoom: 14,
+        fillOpacity: 0.3,
+        defaultOn: true
+      },
+
+      /* -------------------------------- context -------------------------------- */
+      {
+        id: 'clarington-roads',
+        group: 'Context',
+        label: 'Road segments',
+        kind: 'line',
+        color: '#475569',
+        url: `${CLARINGTON}/Road_Section_Public_View/FeatureServer/0`, // Road sections (2,089)
+        labelField: 'Street_Name',
+        labelMinZoom: 15,
+        minZoom: 13
+      },
+      {
+        id: 'clarington-address',
+        group: 'Context',
+        label: 'Address points',
+        kind: 'circle',
+        color: '#64748b',
+        url: `${CLARINGTON}/AddressPoints_public_view/FeatureServer/0`, // Address points (37,709)
+        labelField: 'ADDRESS_COMPOSITE',
+        labelMinZoom: 17,
+        minZoom: 16,
+        radius: 2.2,
+        bbox: true
+      }
+    ]
+  },
+
+  burlington: {
+    // The City's extent, so an empty Burlington map frames it.
+    bounds: [
+      [-79.9617, 43.2845],
+      [-79.7203, 43.4771]
+    ],
+    layers: [
+      /* ------------------------------- planning ------------------------------ */
+      {
+        id: 'burlington-zoning',
+        group: 'Planning',
+        label: 'Zoning By-Law',
+        kind: 'fill',
+        color: '#6d28d9',
+        url: `${BURLINGTON}/Zoning_Bylaw_OpenData/MapServer/0`, // Zone codes (1,761)
+        labelField: 'ZONING',
+        labelMinZoom: 13.5,
+        fillOpacity: 0.26,
+        defaultOn: true
+      },
+
+      /* ---------------------------- parks & trails ---------------------------- */
+      {
+        id: 'burlington-parks',
+        group: 'Parks & trails',
+        label: 'Parks',
+        kind: 'fill',
+        color: '#15803d',
+        url: `${BURLINGTON}/Parks/MapServer/0`, // Parks (176)
+        labelField: 'PARKNAME',
+        labelMinZoom: 14,
+        fillOpacity: 0.3,
+        defaultOn: true
+      },
+
+      /* -------------------------------- context -------------------------------- */
+      {
+        id: 'burlington-roads',
+        group: 'Context',
+        label: 'Road segments',
+        kind: 'line',
+        color: '#475569',
+        url: `${BURLINGTON}/Road_Segments/MapServer/0`, // Road segments (4,486)
+        labelField: 'STREET_NAME',
+        labelMinZoom: 15,
+        minZoom: 13
+      },
+      {
+        id: 'burlington-address',
+        group: 'Context',
+        label: 'Address points',
+        kind: 'circle',
+        color: '#64748b',
+        url: `${BURLINGTON}/AddressPoints/MapServer/0`, // Address points (60,361)
+        labelField: 'ADDRESS',
+        labelMinZoom: 17,
+        minZoom: 16,
+        radius: 2.2,
+        bbox: true
+      }
+    ]
+  },
+
+  oakville: {
+    // The Town's extent, so an empty Oakville map frames it.
+    bounds: [
+      [-79.8118, 43.3706],
+      [-79.6241, 43.5252]
+    ],
+    layers: [
+      /* ------------------------------- planning ------------------------------ */
+      {
+        id: 'oakville-zoning-south',
+        group: 'Planning',
+        label: 'Zoning (south of Dundas)',
+        kind: 'fill',
+        color: '#6d28d9',
+        // Oakville's zoning is two by-laws: 2014-014 south of Dundas, 2009-189 north of it.
+        url: `${OAKVILLE}/PD_Zoning/MapServer/11`, // By-law 2014-014 (4,271)
+        labelField: 'ZONE',
+        labelMinZoom: 13.5,
+        fillOpacity: 0.26,
+        defaultOn: true
+      },
+      {
+        id: 'oakville-zoning-north',
+        group: 'Planning',
+        label: 'Zoning (north of Dundas)',
+        kind: 'fill',
+        color: '#7c3aed',
+        url: `${OAKVILLE}/PD_Zoning/FeatureServer/22`, // By-law 2009-189 (801)
+        labelField: 'ZONE',
+        labelMinZoom: 13.5,
+        fillOpacity: 0.26,
+        defaultOn: true
+      },
+
+      /* ---------------------------- parks & trails ---------------------------- */
+      {
+        id: 'oakville-parks',
+        group: 'Parks & trails',
+        label: 'Parks',
+        kind: 'fill',
+        color: '#15803d',
+        url: `${OAKVILLE}/Parks_and_Recreation/MapServer/5`, // Parks (567)
+        labelField: 'PARK_NAME',
+        labelMinZoom: 14,
+        fillOpacity: 0.3,
+        defaultOn: true
+      },
+
+      /* -------------------------------- context -------------------------------- */
+      {
+        id: 'oakville-roads',
+        group: 'Context',
+        label: 'Road segments',
+        kind: 'line',
+        color: '#475569',
+        url: `${OAKVILLE}/Road_Segments/MapServer/21`, // Road segments (7,195)
+        labelField: 'FULL_STREET_NAME',
+        labelMinZoom: 15,
+        minZoom: 13
+      }
+    ]
+  },
+
+  'halton-hills': {
+    // The Town's extent, so an empty Halton Hills map frames it.
+    bounds: [
+      [-80.0872, 43.5231],
+      [-79.785, 43.7354]
+    ],
+    layers: [
+      /* ------------------------------- planning ------------------------------ */
+      // Halton Hills' parks and address layers sit behind a token, so only its
+      // zoning is public.
+      {
+        id: 'halton-hills-zoning',
+        group: 'Planning',
+        label: 'Zoning By-Law',
+        kind: 'fill',
+        color: '#6d28d9',
+        url: `${HALTON_HILLS}/Planning/Zoning/MapServer/1`, // Zoning By-law 2010-0050 (1,466)
+        labelField: 'ZONING',
+        labelMinZoom: 13.5,
+        fillOpacity: 0.26,
+        defaultOn: true
+      }
+    ]
+  },
+
+  kitchener: {
+    // The City's extent, so an empty Kitchener map frames it.
+    bounds: [
+      [-80.574064, 43.353265],
+      [-80.377345, 43.507259]
+    ],
+    layers: [
+      /* ------------------------------- planning ------------------------------ */
+      {
+        id: 'kitchener-zoning',
+        group: 'Planning',
+        label: 'Land zoning',
+        kind: 'fill',
+        color: '#6d28d9',
+        url: `${KITCHENER}/Basemaps/Land_Zoning/MapServer/112`, // Land zoning (3,234)
+        labelField: 'ZONE_TYPE',
+        labelMinZoom: 13.5,
+        fillOpacity: 0.26,
+        defaultOn: true
+      },
+
+      /* ---------------------------- parks & trails ---------------------------- */
+      {
+        id: 'kitchener-parks',
+        group: 'Parks & trails',
+        label: 'Parks',
+        kind: 'fill',
+        color: '#15803d',
+        url: `${KITCHENER_HOST}/Parks/FeatureServer/0`, // Park boundaries (541)
+        labelField: 'PARK',
+        labelMinZoom: 14,
+        fillOpacity: 0.3,
+        defaultOn: true
+      },
+
+      /* -------------------------------- context -------------------------------- */
+      {
+        id: 'kitchener-roads',
+        group: 'Context',
+        label: 'Road segments',
+        kind: 'line',
+        color: '#475569',
+        url: `${KITCHENER_HOST}/Roads/FeatureServer/0`, // Roads (6,146)
+        labelField: 'STREET',
+        labelMinZoom: 15,
+        minZoom: 13
+      },
+      {
+        id: 'kitchener-address',
+        group: 'Context',
+        label: 'Address points',
+        kind: 'circle',
+        color: '#64748b',
+        url: `${KITCHENER_HOST}/Addresses/FeatureServer/0`, // Addresses (132,329)
+        labelField: 'ADDRESS',
+        labelMinZoom: 17,
+        minZoom: 16,
+        radius: 2.2,
+        bbox: true
+      }
+    ]
+  },
+
+  waterloo: {
+    // The City's extent, so an empty Waterloo map frames it.
+    bounds: [
+      [-80.625976, 43.432268],
+      [-80.467381, 43.531213]
+    ],
+    layers: [
+      /* ---------------------------- parks & trails ---------------------------- */
+      // Waterloo's zoning service is token-gated, so this pack carries no
+      // Planning layer.
+      {
+        id: 'waterloo-parks',
+        group: 'Parks & trails',
+        label: 'Parks',
+        kind: 'fill',
+        color: '#15803d',
+        url: `${WATERLOO}/Parks/FeatureServer/0`, // Parks (310)
+        labelField: 'PARK_NAME',
+        labelMinZoom: 14,
+        fillOpacity: 0.3,
+        defaultOn: true
+      },
+
+      /* -------------------------------- context -------------------------------- */
+      {
+        id: 'waterloo-roads',
+        group: 'Context',
+        label: 'Road segments',
+        kind: 'line',
+        color: '#475569',
+        url: `${WATERLOO}/Roads/FeatureServer/0`, // Roads (3,475)
+        labelField: 'STREET_NAME',
+        labelMinZoom: 15,
+        minZoom: 13
+      },
+      {
+        id: 'waterloo-address',
+        group: 'Context',
+        label: 'Address points',
+        kind: 'circle',
+        color: '#64748b',
+        url: `${WATERLOO}/Addresses/FeatureServer/0`, // Addresses (55,873)
+        labelField: 'CIVIC_ADDR',
+        labelMinZoom: 17,
+        minZoom: 16,
+        radius: 2.2,
+        bbox: true
+      }
+    ]
+  },
+
+  innisfil: {
+    // The Town's extent, so an empty Innisfil map frames it.
+    bounds: [
+      [-79.73054, 44.162614],
+      [-79.511476, 44.406586]
+    ],
+    layers: [
+      /* ------------------------------- planning ------------------------------ */
+      {
+        id: 'innisfil-zoning',
+        group: 'Planning',
+        label: 'Zoning By-Law',
+        kind: 'fill',
+        color: '#6d28d9',
+        url: `${SIMCOE}/Innisfil/INN_PUBLIC_Zoning/MapServer/0`, // Zoning (10,570)
+        labelField: 'LABEL',
+        labelMinZoom: 13.5,
+        fillOpacity: 0.26,
+        defaultOn: true
+      },
+
+      /* ---------------------------- parks & trails ---------------------------- */
+      {
+        id: 'innisfil-parks',
+        group: 'Parks & trails',
+        label: 'Parks',
+        kind: 'fill',
+        color: '#15803d',
+        url: `${SIMCOE}/Innisfil/INN_PUBLIC_Facilities/MapServer/1`, // Parks (87)
+        labelField: 'Name',
+        labelMinZoom: 14,
+        fillOpacity: 0.3,
+        defaultOn: true
+      },
+
+      /* -------------------------------- context -------------------------------- */
+      {
+        id: 'innisfil-roads',
+        group: 'Context',
+        label: 'Road jurisdiction',
+        kind: 'line',
+        color: '#475569',
+        url: `${SIMCOE}/Innisfil/INN_PUBLIC_RoadJurisdiction/MapServer/0`, // Road jurisdiction (1,871)
+        labelField: 'LABEL',
+        labelMinZoom: 15,
+        minZoom: 13
+      }
+    ]
+  },
+
+  'new-tecumseth': {
+    // The Town's extent, so an empty New Tecumseth map frames it.
+    bounds: [
+      [-79.89434, 43.995226],
+      [-79.666309, 44.187269]
+    ],
+    layers: [
+      /* ------------------------------- planning ------------------------------ */
+      {
+        id: 'new-tecumseth-zoning',
+        group: 'Planning',
+        label: 'Zoning By-Law',
+        kind: 'fill',
+        color: '#6d28d9',
+        url: `${SIMCOE}/NewTecumseth/NewTecumseth_OperationalLayers_Dynamic_Public/MapServer/31`, // Zoning 2021 (1,757)
+        labelField: 'Zoning',
+        labelMinZoom: 13.5,
+        fillOpacity: 0.26,
+        defaultOn: true
+      },
+
+      /* ---------------------------- parks & trails ---------------------------- */
+      {
+        id: 'new-tecumseth-parks',
+        group: 'Parks & trails',
+        label: 'Parks',
+        kind: 'fill',
+        color: '#15803d',
+        url: `${SIMCOE}/NewTecumseth/NewTecumseth_OperationalLayers_Dynamic_Public/MapServer/24`, // Parks (44)
+        labelField: 'Address',
+        labelMinZoom: 14,
+        fillOpacity: 0.3,
+        defaultOn: true
+      },
+
+      /* -------------------------------- context -------------------------------- */
+      {
+        id: 'new-tecumseth-address',
+        group: 'Context',
+        label: 'Address points',
+        kind: 'circle',
+        color: '#64748b',
+        url: `${SIMCOE}/NewTecumseth/NewTecumseth_OperationalLayers_Dynamic_Public/MapServer/1`, // Address points (14,836)
+        labelField: 'Address',
+        labelMinZoom: 17,
+        minZoom: 16,
+        radius: 2.2,
+        bbox: true
+      }
+    ]
+  },
+
+  orillia: {
+    // The City's extent, so an empty Orillia map frames it.
+    bounds: [
+      [-79.4764, 44.566515],
+      [-79.368802, 44.645237]
+    ],
+    layers: [
+      /* ------------------------------- planning ------------------------------ */
+      {
+        id: 'orillia-zoning',
+        group: 'Planning',
+        label: 'Zoning By-Law',
+        kind: 'fill',
+        color: '#6d28d9',
+        url: `${SIMCOE}/Orillia/Zone_Mapping/MapServer/0`, // Zone mapping (1,356)
+        labelField: 'ZONE',
+        labelMinZoom: 13.5,
+        fillOpacity: 0.26,
+        defaultOn: true
+      },
+
+      /* -------------------------------- context -------------------------------- */
+      {
+        id: 'orillia-address',
+        group: 'Context',
+        label: 'Address points',
+        kind: 'circle',
+        color: '#64748b',
+        url: `${SIMCOE}/Orillia/Addresses/MapServer/0`, // Address points (11,274)
+        labelField: 'FULL_ADDRESS',
+        labelMinZoom: 17,
+        minZoom: 16,
+        radius: 2.2,
+        bbox: true
+      }
+    ]
+  },
+
+  'wasaga-beach': {
+    // The Town's extent, so an empty Wasaga Beach map frames it.
+    bounds: [
+      [-80.142575, 44.452068],
+      [-79.964909, 44.569545]
+    ],
+    layers: [
+      /* ------------------------------- planning ------------------------------ */
+      {
+        id: 'wasaga-zoning',
+        group: 'Planning',
+        label: 'Zoning By-Law',
+        kind: 'fill',
+        color: '#6d28d9',
+        url: `${SIMCOE}/WasagaBeach/WB_ZoningWebsite/MapServer/1`, // Parcel zoning (16,640)
+        labelField: 'LABEL',
+        labelMinZoom: 13.5,
+        fillOpacity: 0.26,
+        defaultOn: true
+      },
+
+      /* ---------------------------- parks & trails ---------------------------- */
+      {
+        id: 'wasaga-parks',
+        group: 'Parks & trails',
+        label: 'Parks',
+        kind: 'fill',
+        color: '#15803d',
+        url: `${SIMCOE}/WasagaBeach/WB_Parks_Recreation_Areas_Website/MapServer/1`, // Parks & recreation areas (41)
+        labelField: 'Name',
+        labelMinZoom: 14,
+        fillOpacity: 0.3,
+        defaultOn: true
+      },
+
+      /* -------------------------------- context -------------------------------- */
+      {
+        id: 'wasaga-address',
+        group: 'Context',
+        label: 'Address points',
+        kind: 'circle',
+        color: '#64748b',
+        url: `${SIMCOE}/WasagaBeach/WB_ZoningWebsite/MapServer/0`, // Civic address points (17,084)
+        labelField: 'STNAME',
+        labelMinZoom: 17,
+        minZoom: 16,
+        radius: 2.2,
+        bbox: true
       }
     ]
   }

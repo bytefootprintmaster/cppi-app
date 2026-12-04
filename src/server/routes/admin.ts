@@ -6,18 +6,21 @@ import { T, deleteItem, getItem, putItem, scanAll, updateFields } from '../db'
 import { HttpError, asyncHandler, oneOf, optStr, str } from '../lib/http'
 import { findPasswordCredential, findUserByEmail, requireAdmin, upsertPasswordCredential } from '../auth'
 import { orgIdOf } from '../services'
-import { queryByOrg } from '../orgs'
+import { getOrg, listOrgs, queryByOrg } from '../orgs'
 import { ADMIN_ROLE, SUPER_ADMIN_ROLE, isBuiltinRole, isSuperAdmin, listRoles } from '../roles'
 import type {
   InviteRecord,
+  PlanKey,
   PermissionOverrides,
   Permissions,
   RoleRecord,
   SiteRecord,
+  TradeKey,
   UploadLimits,
   UserRecord
 } from '../types'
-import { DEFAULT_ORG_ID, PERMISSION_KEYS } from '../types'
+import { DEFAULT_ORG_ID, DEFAULT_PLAN, PERMISSION_KEYS, TRADE_KEYS } from '../types'
+import { FEATURE_LABEL, PLAN_NAME, PLAN_ORDER, PLAN_TAGLINE, featuresFor } from '../entitlements'
 
 export const adminRouter = Router()
 
@@ -101,6 +104,15 @@ function readLimits(value: unknown): Partial<UploadLimits> {
     out[key] = Math.round(n)
   }
   return out
+}
+
+/**
+ * The trade a contractor account works in. An empty value clears it, which is
+ * how an admin takes someone off the contractor portal.
+ */
+function readTrade(value: unknown): TradeKey | undefined {
+  if (value === undefined || value === null || value === '') return undefined
+  return oneOf(value, TRADE_KEYS, 'trade')
 }
 
 /**
@@ -207,6 +219,7 @@ adminRouter.post('/users', asyncHandler(async (req, res) => {
   const siteIds = await readOrgSiteIds(req, req.body?.siteIds)
   const permissions = readPermissionOverrides(req.body?.permissions)
   const limits = readLimits(req.body?.limits)
+  const trade = readTrade(req.body?.trade)
 
   const user: UserRecord = {
     userId: randomUUID(),
@@ -216,6 +229,7 @@ adminRouter.post('/users', asyncHandler(async (req, res) => {
     name,
     role,
     status: 'active',
+    trade,
     siteIds: role === ADMIN_ROLE ? [] : siteIds,
     permissions: Object.keys(permissions).length ? permissions : undefined,
     limits: Object.keys(limits).length ? limits : undefined,
@@ -261,6 +275,9 @@ adminRouter.patch('/users/:userId', asyncHandler(async (req, res) => {
   }
   if (req.body?.permissions !== undefined) patch.permissions = readPermissionOverrides(req.body.permissions)
   if (req.body?.limits !== undefined) patch.limits = readLimits(req.body.limits)
+  // An empty trade clears it; storing '' (rather than dropping the attribute)
+  // is how a partial update can take a contractor off the portal.
+  if (req.body?.trade !== undefined) patch.trade = readTrade(req.body.trade) ?? ''
   if (nextPassword !== undefined && nextPassword.length < 8) {
     throw new HttpError(400, 'Password must be at least 8 characters')
   }
@@ -414,6 +431,53 @@ adminRouter.delete('/invites/:token', asyncHandler(async (req, res) => {
   assertSameOrg(invite.orgId, orgIdOf(req.user!))
   await updateFields(T.invites, { token: req.params.token }, { status: 'revoked' })
   res.json({ ok: true })
+}))
+
+/* ------------------------------ packaging ----------------------------- */
+
+/**
+ * The packaging ladder — the three phases and the features each unlocks.
+ * Read-only: the matrix lives in `entitlements.ts`, so it ships with the app
+ * rather than being editable data.
+ */
+adminRouter.get('/plans', asyncHandler(async (_req, res) => {
+  res.json({
+    plans: PLAN_ORDER.map((key) => ({
+      key,
+      name: PLAN_NAME[key],
+      tagline: PLAN_TAGLINE[key],
+      features: featuresFor(key).map((feature) => ({ key: feature, label: FEATURE_LABEL[feature] }))
+    }))
+  })
+}))
+
+/** The caller's own workspace, with the packaging phase it is sold on. */
+adminRouter.get('/workspace', asyncHandler(async (req, res) => {
+  const org = await getOrg(orgIdOf(req.user!))
+  res.json({ workspace: org ?? null, plan: req.user?.plan ?? DEFAULT_PLAN })
+}))
+
+/**
+ * Every workspace and the phase each sits on. Platform-level, so a super admin
+ * only: an org admin has no business seeing inside another customer.
+ */
+adminRouter.get('/workspaces', asyncHandler(async (req, res) => {
+  requireSuperAdmin(req)
+  res.json({ workspaces: await listOrgs() })
+}))
+
+/**
+ * Move a workspace onto a different phase. Super admin only. Nothing is deleted
+ * when a workspace steps down: its gated features simply stop being offered, so
+ * a downgrade is always safe to set back again.
+ */
+adminRouter.patch('/workspaces/:orgId/plan', asyncHandler(async (req, res) => {
+  requireSuperAdmin(req)
+  const org = await getOrg(req.params.orgId)
+  if (!org) throw new HttpError(404, 'Workspace not found')
+  const plan = oneOf(req.body?.plan, PLAN_ORDER, 'plan') as PlanKey
+  await updateFields(T.orgs, { orgId: org.orgId }, { plan, updatedAt: nowIso() })
+  res.json({ ok: true, workspace: { ...org, plan } })
 }))
 
 /* ----------------------------- diagnostics ---------------------------- */

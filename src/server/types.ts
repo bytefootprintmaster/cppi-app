@@ -39,6 +39,29 @@ export const DEFAULT_ORG_ID = 'org_default'
 
 export type OrgStatus = 'active' | 'suspended'
 
+/**
+ * The three phases the product is sold in. A workspace sits on one, and each
+ * feature first appears on the phase {@link file://./entitlements.ts} says it
+ * does. The default is the fullest phase so an install that predates packaging —
+ * and any workspace nobody has re-planned — keeps every capability it had.
+ */
+export type PlanKey = 'starter' | 'growth' | 'pro'
+export const DEFAULT_PLAN: PlanKey = 'pro'
+
+/**
+ * The external trades the contractor portal scopes work to. A contractor account
+ * carries the trade it works in, and a Scope of Work is issued for one trade, so
+ * a framer never sees the electrical scope's line items.
+ */
+export type TradeKey = 'framing' | 'plumbing' | 'electrical' | 'hvac'
+export const TRADE_KEYS: TradeKey[] = ['framing', 'plumbing', 'electrical', 'hvac']
+export const TRADE_LABEL: Record<TradeKey, string> = {
+  framing: 'Framing',
+  plumbing: 'Plumbing',
+  electrical: 'Electrical',
+  hvac: 'HVAC'
+}
+
 /** Whether a workspace's product limits refill each month, or never. */
 export type LimitPeriod = 'lifetime' | 'monthly'
 
@@ -71,6 +94,8 @@ export interface OrgRecord {
   /** The user who owns it: the admin a workspace invite created. */
   ownerUserId: string
   status: OrgStatus
+  /** The packaging phase this workspace is entitled to. */
+  plan?: PlanKey
   limits: OrgLimits
   counters: OrgCounters
   createdAt: string
@@ -170,8 +195,12 @@ export interface SessionUser {
   picture?: string
   role: Role
   siteIds: string[]
+  /** The external trade a contractor account works in, when it is one. */
+  trade?: TradeKey
   /** The screen this account should be shown once signed in. */
   surface: Surface
+  /** The packaging phase of the workspace, resolved from the org row. */
+  plan: PlanKey
   /** Effective permissions after the role and any per-user overrides. */
   permissions: Permissions
   /** Effective upload ceilings for this user. */
@@ -188,6 +217,8 @@ export interface UserRecord {
   role: Role
   siteIds: string[]
   status: UserStatus
+  /** The external trade this account works in, for a contractor. */
+  trade?: TradeKey
   /** Per-user permission overrides, applied on top of the role's defaults. */
   permissions?: PermissionOverrides
   /** Per-user upload ceilings; unset fields fall back to the defaults. */
@@ -230,11 +261,42 @@ export interface SiteRecord {
    * it to pin the match or correct a wrong guess.
    */
   regulationsPlace?: string
+  /**
+   * The project's inbound email alias, e.g. `p-1a2b3c4d@inbox.cppimi.com`. Mail
+   * sent here is filed against this project. Generated on first use; the address
+   * is random so one project's alias cannot be found by guessing another's.
+   */
+  inboundAlias?: string
   status: SiteStatus
   startDate?: string
   targetDate?: string
   createdBy: string
   createdAt: string
+  updatedAt: string
+}
+
+/**
+ * The project's knowledge-base facts — the handful of values a municipal permit
+ * or zoning form always asks for, kept once per project so a form can be filled
+ * without retyping them. Only values the project itself does not already hold
+ * (its address, its name) live here. Keyed by `siteId`.
+ */
+export interface ProjectFactsRecord {
+  siteId: string
+  orgId: string
+  /** Registered owner as it appears on title. */
+  owner?: string
+  /** Municipal assessment roll number, e.g. "1234-567-890". */
+  rollNumber?: string
+  /** Legal description of the parcel. */
+  legalDescription?: string
+  /** Current zoning classification, e.g. "R1" or "MU-2". */
+  zoning?: string
+  /** The scope metrics a form asks for — floor area, units, storeys — as written. */
+  scopeMetrics?: string
+  /** Anything else worth carrying onto a form. */
+  notes?: string
+  updatedBy?: string
   updatedAt: string
 }
 
@@ -289,6 +351,13 @@ export interface AssetRecord {
   folderId?: string
   /** Free-form labels for filtering and search. Deduped, case-insensitively. */
   tags?: string[]
+  /**
+   * Where the device stood when a field worker captured this file. Set only for
+   * files added through the field screen, so an office upload carries no pin.
+   */
+  geo?: { lat: number; lng: number }
+  /** When the worker captured it; distinct from `uploadedAt` (when it registered). */
+  capturedAt?: string
   uploadedBy: string
   uploadedByName: string
   uploadedAt: string
@@ -693,10 +762,211 @@ export interface SiteReportView {
   sentByName: string
 }
 
+/* ------------------------------ field sessions ------------------------------ */
+
+/**
+ * A field worker's visit to one project. A row is created the moment the field
+ * screen opens on site — that automatic *check-in* timestamps the arrival — and
+ * it then carries the manual Start/End work timer, any break, and the geofence
+ * state that lets the server close a forgotten visit on its own.
+ *
+ * States run `checked_in` → `open` ⇄ `paused` → `closed`. A visit where the
+ * worker never taps Start simply stays `checked_in` and is expired later.
+ */
+export type SiteSessionStatus = 'checked_in' | 'open' | 'paused' | 'closed'
+/** Why a session is paused: a lunch break or a short stop. */
+export type SiteSessionPause = 'lunch' | 'break'
+/** How a session ended: the worker tapped End, or the geofence closed it. */
+export type SiteSessionEndReason = 'manual' | 'auto_left_site'
+
+export interface SiteSessionRecord {
+  userId: string
+  sessionId: string
+  orgId: string
+  siteId: string
+  siteName?: string
+  status: SiteSessionStatus
+  /** Arrival time, recorded automatically when the field screen opened. */
+  checkinAt: string
+  arrivalLat?: number
+  arrivalLng?: number
+  /** When the worker tapped Start. Absent until the timer begins. */
+  startedAt?: string
+  /** Current pause reason while `status` is `paused`. */
+  pauseReason?: SiteSessionPause
+  /** When the current pause began. */
+  pausedAt?: string
+  /** Total milliseconds spent paused, so worked time excludes breaks. */
+  pausedMs?: number
+  /** When the device first reported being beyond the project perimeter. */
+  awaySince?: string
+  /** When the "you've left the site" prompt was raised and is still unanswered. */
+  promptSince?: string
+  endedAt?: string
+  endReason?: SiteSessionEndReason
+  /** True when the geofence closed the session while the worker was away. */
+  autoClosed?: boolean
+  /** How the visit was closed: by the worker, or by the geofence. */
+  updatedAt: string
+}
+
+/**
+ * A session as the field screen sees it: the stored row plus the figures the
+ * timer shows, derived on the server so the phone and the office never add up a
+ * break two different ways.
+ */
+export interface SiteSessionView {
+  sessionId: string
+  siteId: string
+  siteName?: string
+  status: SiteSessionStatus
+  checkinAt: string
+  startedAt?: string
+  pauseReason?: SiteSessionPause
+  pausedAt?: string
+  endedAt?: string
+  endReason?: SiteSessionEndReason
+  autoClosed?: boolean
+  /** Worked milliseconds so far, breaks excluded. */
+  workedMs: number
+  /** True while the device is beyond the project perimeter. */
+  away: boolean
+  /** True when the worker should be asked if they are on a break or finished. */
+  prompt: boolean
+  /** When the prompt was raised, for the client's countdown. */
+  promptSince?: string
+  /** When an unanswered prompt will auto-close the session. */
+  autoCloseAt?: string
+}
+
 export interface KpiConfig {
   userId: string
   kpis: string[]
   updatedAt: string
+}
+
+/* ------------------------------ contractor portal ------------------------------ */
+
+/**
+ * A Scope of Work: the priced list of work one trade is being asked to do on a
+ * project. It is the document a contractor is invited to, and the basis of the
+ * invoice raised against it.
+ */
+export type ScopeStatus = 'draft' | 'issued' | 'accepted' | 'in_progress' | 'completed'
+
+/** One priced line on a scope. `quantity × unitPrice` is the line total. */
+export interface ScopeItem {
+  itemId: string
+  description: string
+  quantity: number
+  unit: string
+  unitPrice: number
+}
+
+export interface ScopeRecord {
+  siteId: string
+  scopeId: string
+  orgId: string
+  trade: TradeKey
+  title: string
+  description?: string
+  items: ScopeItem[]
+  /** The contractor account the scope is issued to, once one is chosen. */
+  assignedUserId?: string
+  assignedName?: string
+  status: ScopeStatus
+  issuedAt?: string
+  createdBy: string
+  createdAt: string
+  updatedAt: string
+}
+
+/** A white-label invoice raised by a contractor against a project. */
+export type InvoiceStatus = 'draft' | 'sent' | 'paid' | 'void'
+
+/** One billed line. `quantity × unitPrice` is the line total. */
+export interface InvoiceLine {
+  lineId: string
+  description: string
+  quantity: number
+  unitPrice: number
+}
+
+/**
+ * A contractor's own invoice, branded with their logo and business details and
+ * carrying their HST registration number. The subtotal, HST and total are
+ * derived from `lines` and `hstRate` rather than stored, so they can never drift
+ * from the line items.
+ */
+export interface InvoiceRecord {
+  siteId: string
+  invoiceId: string
+  orgId: string
+  /** Human invoice number, e.g. "INV-1042". */
+  number: string
+  contractorName: string
+  contractorAddress?: string
+  contractorEmail?: string
+  contractorPhone?: string
+  /** The contractor's HST registration number. */
+  hstNumber?: string
+  /** S3 key of the uploaded logo, shown on the branded invoice. */
+  logoKey?: string
+  lines: InvoiceLine[]
+  /** HST rate as a fraction, e.g. 0.13 for Ontario. */
+  hstRate: number
+  notes?: string
+  status: InvoiceStatus
+  /** The scope this invoice bills against, when it was raised from one. */
+  scopeId?: string
+  assignedUserId?: string
+  createdBy: string
+  createdAt: string
+  updatedAt: string
+}
+
+/* ------------------------------ inbound email ------------------------------ */
+
+/** One attachment an inbound project email carried, filed as a project file. */
+export interface InboundAttachment {
+  /** The file name as it arrived. */
+  name: string
+  contentType?: string
+  size?: number
+  /** Where the filed copy lives in object storage. */
+  s3Key: string
+  /** The project asset the attachment was filed as. */
+  assetId: string
+}
+
+/**
+ * One inbound message routed to a project through its email alias. The body is
+ * also written as a project remark, and each attachment is filed as a project
+ * file, so a message joins the project's activity rather than living only here.
+ * Keyed by `siteId` + `emailId`; `emailId` is derived from the provider's
+ * message id so a redelivery updates the same row instead of duplicating it.
+ */
+export interface InboundEmailRecord {
+  siteId: string
+  emailId: string
+  orgId: string
+  /** The sender's address. */
+  from: string
+  fromName?: string
+  /** The alias the message was addressed to. */
+  to: string
+  subject?: string
+  text?: string
+  /** The provider's own message id, kept for support and de-duplication. */
+  messageId?: string
+  attachments: InboundAttachment[]
+  /** The remark this message produced, if a body or subject was present. */
+  remarkId?: string
+  status: 'filed' | 'rejected'
+  /** Why the message was rejected, when it was. */
+  reason?: string
+  receivedAt: string
+  filedAt: string
 }
 
 /* ------------------------------- assistant chat ------------------------------- */

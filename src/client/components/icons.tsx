@@ -338,3 +338,53 @@ export const IconRefresh = makeIcon(
   </>
 )
 
+/** Arrows out — expand a panel to fill the viewport. */
+export const IconExpand = makeIcon(
+  <>
+    <path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9" />
+    <path d="M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9" />
+    <path d="M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15" />
+    <path d="M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15" />
+  </>
+)
+
+/** Arrows in — collapse an expanded panel back into the page. */
+export const IconCollapse = makeIcon(
+  <>
+    <path d="M9 4v3.5A1.5 1.5 0 0 1 7.5 9H4" />
+    <path d="M15 4v3.5A1.5 1.5 0 0 0 16.5 9H20" />
+    <path d="M20 15h-3.5a1.5 1.5 0 0 0-1.5 1.5V20" />
+    <path d="M4 15h3.5A1.5 1.5 0 0 1 9 16.5V20" />
+  </>
+)
+
+/** A receipt — a contractor invoice. */
+export const IconReceipt = makeIcon(
+  <>
+    <path d="M5 3.5h14v17l-2.3-1.6-2.3 1.6-2.4-1.6-2.4 1.6L7.3 19 5 20.5Z" />
+    <path d="M9 8h6M9 12h6" />
+  </>
+)
+
+/** A wrench — a trades workspace. */
+export const IconWrench = makeIcon(
+  <path d="M14.5 6a3.7 3.7 0 0 1 5.1-3.4l-2.6 2.6 1.4 1.4 2.6-2.6A3.7 3.7 0 0 1 17.6 9l-8.4 8.4a2 2 0 0 1-2.9-2.9L9.8 10" />
+)
+
+/** An inbox tray — mail filed into a project. */
+export const IconInbox = makeIcon(
+  <>
+    <path d="M3 13h4l1.5 2.5h7L17 13h4" />
+    <path d="M5.5 4h13l2.5 9v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5Z" />
+  </>
+)
+
+/** A clipboard checklist — a scope of work. */
+export const IconClipboard = makeIcon(
+  <>
+    <rect x="5" y="4" width="14" height="17" rx="2.2" />
+    <path d="M9 4a1.6 1.6 0 0 1 1.6-1.6h2.8A1.6 1.6 0 0 1 15 4v1.4H9Z" />
+    <path d="M9 11h6M9 15h4" />
+  </>
+)
+

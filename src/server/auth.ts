@@ -8,8 +8,8 @@ import { T, getItem, putItem, queryAll, updateFields } from './db'
 import { HttpError } from './lib/http'
 import { ADMIN_ROLE, can, isAdmin, loadRole, resolveLimits, resolvePermissions, resolveSurface } from './roles'
 import { createWorkspaceForInvite } from './orgs'
-import { DEFAULT_ORG_ID } from './types'
-import type { InviteRecord, PermissionKey, Role, SessionUser, UserRecord } from './types'
+import { DEFAULT_ORG_ID, DEFAULT_PLAN } from './types'
+import type { InviteRecord, OrgRecord, PermissionKey, Role, SessionUser, UserRecord } from './types'
 
 const googleClient = new OAuth2Client(env.GOOGLE_CLIENT_ID)
 
@@ -81,17 +81,23 @@ export async function verifyGoogleCredential(credential: string): Promise<Google
  */
 export async function toSession(user: UserRecord): Promise<SessionUser> {
   const role = await loadRole(user.role)
+  // Rows written before tenancy carry no workspace; they belong to the
+  // default one until the backfill stamps them.
+  const orgId = user.orgId ?? DEFAULT_ORG_ID
+  // The packaging phase lives on the workspace, so every session carries it and
+  // a route can gate a feature without reaching for the org again.
+  const org = await getItem<OrgRecord>(T.orgs, { orgId })
   return {
     userId: user.userId,
-    // Rows written before tenancy carry no workspace; they belong to the
-    // default one until the backfill stamps them.
-    orgId: user.orgId ?? DEFAULT_ORG_ID,
+    orgId,
     email: user.email,
     name: user.name,
     picture: user.picture,
     role: user.role,
     siteIds: user.siteIds ?? [],
+    trade: user.trade || undefined,
     surface: resolveSurface(role),
+    plan: org?.plan ?? DEFAULT_PLAN,
     permissions: resolvePermissions(role, user.permissions),
     limits: resolveLimits(user.limits)
   }

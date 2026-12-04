@@ -13,10 +13,18 @@ import type {
   Role,
   RoleRecord,
   SiteRecord,
+  TradeKey,
   UploadLimits,
   UserRecord
 } from '../../server/types'
-import { DEFAULT_UPLOAD_LIMITS, PERMISSION_HINT, PERMISSION_KEYS, PERMISSION_LABEL } from '../../server/types'
+import {
+  DEFAULT_UPLOAD_LIMITS,
+  PERMISSION_HINT,
+  PERMISSION_KEYS,
+  PERMISSION_LABEL,
+  TRADE_KEYS,
+  TRADE_LABEL
+} from '../../server/types'
 
 /** A permission can be inherited from the role, or forced on/off for one user. */
 type OverrideChoice = 'inherit' | 'allow' | 'deny'
@@ -504,6 +512,7 @@ function UserModal({
   const [name, setName] = useState(user?.name ?? '')
   const [email, setEmail] = useState(user?.email ?? '')
   const [role, setRole] = useState<Role>(user?.role ?? 'viewer')
+  const [trade, setTrade] = useState<TradeKey | ''>(user?.trade ?? '')
   const [password, setPassword] = useState('')
   const [siteIds, setSiteIds] = useState<string[]>(user?.siteIds ?? [])
   const [choices, setChoices] = useState<Record<PermissionKey, OverrideChoice>>({
@@ -524,6 +533,7 @@ function UserModal({
     name: user?.name ?? '',
     email: user?.email ?? '',
     role: (user?.role ?? 'viewer') as Role,
+    trade: (user?.trade ?? '') as TradeKey | '',
     siteIds: user?.siteIds ?? [],
     choices: {
       uploadFiles: toChoice(user?.permissions?.uploadFiles),
@@ -539,6 +549,7 @@ function UserModal({
     name !== initial.name ||
     email !== initial.email ||
     role !== initial.role ||
+    trade !== initial.trade ||
     password !== '' ||
     dailyUploads !== initial.dailyUploads ||
     maxFileMb !== initial.maxFileMb ||
@@ -584,6 +595,7 @@ function UserModal({
         name,
         email,
         role,
+        trade: role === 'contractor' ? trade : '',
         siteIds: role === 'admin' ? [] : siteIds,
         permissions,
         limits
@@ -656,6 +668,19 @@ function UserModal({
           ))}
         </select>
       </Field>
+
+      {role === 'contractor' ? (
+        <Field label="Trade" hint="The contractor only sees this trade's scopes of work and their own invoices.">
+          <select className="select" value={trade} onChange={(e) => setTrade(e.target.value as TradeKey | '')}>
+            <option value="">Choose a trade…</option>
+            {TRADE_KEYS.map((key) => (
+              <option key={key} value={key}>
+                {TRADE_LABEL[key]}
+              </option>
+            ))}
+          </select>
+        </Field>
+      ) : null}
 
       <Field
         label={isEditing ? 'Reset password' : 'Password'}

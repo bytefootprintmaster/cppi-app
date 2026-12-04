@@ -4,8 +4,8 @@ import { T, getItem, putItem, queryAll, scanAll, updateFields } from './db'
 import { HttpError } from './lib/http'
 import { findUserByEmail } from './auth'
 import { SUPER_ADMIN_ROLE } from './roles'
-import { DEFAULT_ORG_ID } from './types'
-import type { InviteRecord, OrgCounters, OrgLimits, OrgRecord, UserRecord } from './types'
+import { DEFAULT_ORG_ID, DEFAULT_PLAN } from './types'
+import type { InviteRecord, OrgCounters, OrgLimits, OrgRecord, PlanKey, UserRecord } from './types'
 
 /**
  * Workspaces — the tenant boundary.
@@ -84,6 +84,8 @@ export async function createOrg(params: {
   ownerUserId: string
   orgId?: string
   limits?: OrgLimits
+  /** Packaging phase. A brand-new workspace starts on the entry phase. */
+  plan?: PlanKey
 }): Promise<OrgRecord> {
   const now = new Date().toISOString()
   const org: OrgRecord = {
@@ -92,6 +94,7 @@ export async function createOrg(params: {
     slug: orgSlug(params.name),
     ownerUserId: params.ownerUserId,
     status: 'active',
+    plan: params.plan ?? 'starter',
     limits: params.limits ?? defaultOrgLimits(),
     counters: newOrgCounters(now),
     createdAt: now,
@@ -125,6 +128,8 @@ export async function ensureBootstrapOrg(): Promise<OrgRecord> {
     // Filled in by ensureSuperAdmins below, from the first super admin found.
     ownerUserId: '',
     status: 'active',
+    // The workspace holding pre-packaging data keeps every capability it had.
+    plan: DEFAULT_PLAN,
     limits: defaultOrgLimits(),
     counters: newOrgCounters(now),
     createdAt: now,

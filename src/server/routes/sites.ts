@@ -19,6 +19,7 @@ import {
 } from '../services'
 import { applyStandardFramework } from '../framework'
 import { geocodeAddress } from '../geocode'
+import { newInboundAlias } from './inbound'
 import { assertUploadAllowed } from '../limits'
 import { assertWithinLimit, bumpOrgCounter, type LimitKind } from '../orgs'
 import { buildObjectKey, deleteObject, presignDownload, presignUpload } from '../s3'
@@ -88,6 +89,26 @@ function readTags(value: unknown): string[] {
   }
   if (tags.length > MAX_TAGS) throw new HttpError(400, `A file can have at most ${MAX_TAGS} tags`)
   return tags
+}
+
+/**
+ * An optional capture position sent by the field screen, e.g.
+ * `{ lat: 43.85, lng: -79.02 }`. Absent for an office upload, so the pin is
+ * only ever present when a worker was actually standing somewhere.
+ */
+function readGeo(value: unknown): { lat: number; lng: number } | undefined {
+  if (value === undefined || value === null) return undefined
+  if (typeof value !== 'object') throw new HttpError(400, '"geo" must be an object with lat and lng')
+  const { lat, lng } = value as Record<string, unknown>
+  const nLat = Number(lat)
+  const nLng = Number(lng)
+  if (!Number.isFinite(nLat) || Math.abs(nLat) > 90) {
+    throw new HttpError(400, '"geo.lat" must be a number between -90 and 90')
+  }
+  if (!Number.isFinite(nLng) || Math.abs(nLng) > 180) {
+    throw new HttpError(400, '"geo.lng" must be a number between -180 and 180')
+  }
+  return { lat: nLat, lng: nLng }
 }
 
 function listFolders(siteId: string): Promise<AssetFolderRecord[]> {
@@ -230,6 +251,9 @@ siteRouter.post('/', requireAdmin, asyncHandler(async (req, res) => {
     postalCode: optStr(body.postalCode, 24),
     country: optStr(body.country, 120),
     regulationsPlace: optStr(body.regulationsPlace, 60),
+    // The project's inbound email address, so it can receive mail from the moment
+    // it exists rather than only once its Email tab has been opened.
+    inboundAlias: newInboundAlias(),
     location: optStr(body.location, 240),
     status: body.status ? oneOf(body.status, SITE_STATUS, 'status') : 'planning',
     startDate: optStr(body.startDate, 30),
@@ -359,6 +383,7 @@ siteRouter.delete('/:siteId', requireAdmin, asyncHandler(async (req, res) => {
     [T.folders, 'folderId'],
     [T.assets, 'assetId'],
     [T.remarks, 'remarkId'],
+    [T.inboundEmails, 'emailId'],
     [T.budget, 'lineId'],
     [T.budgetCategories, 'categoryId']
   ]
@@ -980,6 +1005,10 @@ siteRouter.post('/:siteId/assets', asyncHandler(async (req, res) => {
     stageId: optStr(body.stageId, 60),
     folderId,
     tags: body.tags === undefined ? undefined : readTags(body.tags),
+    // Only the field screen sends these; an office upload carries neither, so
+    // the file list can tell a driveway photo from a desktop one.
+    geo: readGeo(body.geo),
+    capturedAt: optStr(body.capturedAt, 40),
     uploadedBy: req.user!.userId,
     uploadedByName: req.user!.name,
     uploadedAt: nowIso()

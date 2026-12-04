@@ -5,6 +5,8 @@ import { useAuth } from '../lib/auth'
 import { useApi } from '../lib/useApi'
 import { uploadSiteFile } from '../lib/upload'
 import { useVoiceInput } from '../lib/useVoiceInput'
+import { useCloudTranscribe } from '../lib/useCloudTranscribe'
+import { useFieldSession } from '../lib/useFieldSession'
 import { humanBytes, relativeTime, formatDateTime } from '../lib/format'
 import { Button, Empty, ErrorNote, Loading, Modal, useToast } from '../components/ui'
 import {
@@ -22,7 +24,7 @@ import {
   IconUpload,
   IconX
 } from '../components/icons'
-import type { SiteReportView } from '../../server/types'
+import type { SiteReportView, SiteSessionView } from '../../server/types'
 
 /* -------------------------------- helpers -------------------------------- */
 
@@ -79,6 +81,191 @@ async function runWithLimit<T>(list: T[], limit: number, worker: (item: T) => Pr
     }
   })
   await Promise.all(runners)
+}
+
+/** Worked time as a person reads it: "2h 14m", "14m", "32s". */
+function formatDuration(ms: number): string {
+  const total = Math.max(0, Math.round(ms / 1000))
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  if (hours > 0) return `${hours}h ${minutes}m`
+  if (minutes > 0) return `${minutes}m`
+  return `${total}s`
+}
+
+/** The clock time of an ISO stamp, e.g. "14:32". */
+function clockTime(iso?: string): string {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return '—'
+  return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+}
+
+/** The one-line state the banner shows for the current visit. */
+function sessionLabel(session: SiteSessionView): string {
+  switch (session.status) {
+    case 'checked_in':
+      return 'Checked in'
+    case 'open':
+      return session.away ? 'On site — away from the pin' : 'On site — timer running'
+    case 'paused':
+      return session.pauseReason === 'lunch' ? 'On lunch' : 'On a break'
+    default:
+      return session.autoClosed ? 'Auto-closed (Left Site)' : 'Visit ended'
+  }
+}
+
+/* ----------------------------- session banner ----------------------------- */
+
+/**
+ * The persistent strip above the tiles: where the worker is checked in, how long
+ * they have worked, and the one or two taps the current state calls for. It is
+ * deliberately the same every day — Start, Pause, End — so it needs no learning.
+ */
+function SessionBanner({
+  session,
+  workedMs,
+  busy,
+  error,
+  onStart,
+  onPause,
+  onResume,
+  onEnd,
+  onCheckIn
+}: {
+  session: SiteSessionView
+  workedMs: number
+  busy: boolean
+  error: string | null
+  onStart: () => void
+  onPause: (reason: 'lunch' | 'break') => void
+  onResume: () => void
+  onEnd: () => void
+  onCheckIn: () => void
+}) {
+  const [pauseMenu, setPauseMenu] = useState(false)
+  const closed = session.status === 'closed'
+  const live = !closed
+
+  return (
+    <section className={`field-session ${session.status}${session.away ? ' away' : ''}`} aria-label="Work session">
+      <div className="field-session-head">
+        <span className="field-session-state">
+          <span className="field-session-dot" aria-hidden="true" />
+          {sessionLabel(session)}
+        </span>
+        <span className="field-session-time">{formatDuration(workedMs)}</span>
+      </div>
+
+      <div className="field-session-sub">
+        {closed
+          ? `Ended ${clockTime(session.endedAt)} · worked ${formatDuration(session.workedMs)}`
+          : `Checked in ${clockTime(session.checkinAt)}${session.status === 'paused' ? ` · since ${clockTime(session.pausedAt)}` : ''}`}
+      </div>
+
+      <div className="field-session-actions">
+        {session.status === 'checked_in' ? (
+          <button type="button" className="field-btn primary" onClick={onStart} disabled={busy}>
+            <IconCheck size={20} />
+            Start work
+          </button>
+        ) : null}
+
+        {session.status === 'open' ? (
+          <>
+            <button type="button" className="field-btn" onClick={() => setPauseMenu((v) => !v)} disabled={busy}>
+              <IconClock size={20} />
+              Pause
+            </button>
+            <button type="button" className="field-btn ghost" onClick={onEnd} disabled={busy}>
+              End
+            </button>
+          </>
+        ) : null}
+
+        {session.status === 'paused' ? (
+          <>
+            <button type="button" className="field-btn primary" onClick={onResume} disabled={busy}>
+              <IconCheck size={20} />
+              Resume
+            </button>
+            <button type="button" className="field-btn ghost" onClick={onEnd} disabled={busy}>
+              End
+            </button>
+          </>
+        ) : null}
+
+        {closed ? (
+          <button type="button" className="field-btn" onClick={onCheckIn} disabled={busy}>
+            <IconMapPin size={20} />
+            Check in again
+          </button>
+        ) : null}
+      </div>
+
+      {pauseMenu && session.status === 'open' ? (
+        <div className="field-session-pause">
+          <button type="button" className="field-btn small" onClick={() => { setPauseMenu(false); onPause('lunch') }} disabled={busy}>
+            Lunch
+          </button>
+          <button type="button" className="field-btn small" onClick={() => { setPauseMenu(false); onPause('break') }} disabled={busy}>
+            Short break
+          </button>
+        </div>
+      ) : null}
+
+      {live && session.away ? (
+        <p className="field-session-note">
+          <IconAlert size={16} />
+          <span>You look like you have moved away from this project.</span>
+        </p>
+      ) : null}
+
+      {error ? <p className="field-session-error">{error}</p> : null}
+    </section>
+  )
+}
+
+/**
+ * The "have you left the site?" question. It appears once the server has seen
+ * the worker outside the project perimeter for long enough, and it stays until
+ * they answer — if they never do, the server closes the visit on its own.
+ */
+function LeftSitePrompt({
+  autoCloseAt,
+  busy,
+  onBreak,
+  onEnd,
+  onClose
+}: {
+  autoCloseAt?: string
+  busy: boolean
+  onBreak: () => void
+  onEnd: () => void
+  onClose: () => void
+}) {
+  return (
+    <Modal title="Are you still on site?" onClose={onClose}>
+      <div className="field-prompt">
+        <p>
+          You have been away from this project for a while. Are you on a break, or are you finished for now?
+        </p>
+        {autoCloseAt ? (
+          <p className="hint">
+            If you do not answer, your visit will close on its own around {clockTime(autoCloseAt)}.
+          </p>
+        ) : null}
+        <div className="field-prompt-actions">
+          <button type="button" className="field-btn" onClick={onBreak} disabled={busy}>
+            I&apos;m on a break
+          </button>
+          <button type="button" className="field-btn primary" onClick={onEnd} disabled={busy}>
+            I&apos;m done for now
+          </button>
+        </div>
+      </div>
+    </Modal>
+  )
 }
 
 /* --------------------------------- shell --------------------------------- */
@@ -355,20 +542,43 @@ function DictateSheet({
     [onChange]
   )
 
-  const voice = useVoiceInput((phrase) => {
-    const current = valueRef.current.replace(/\s+$/, '')
-    apply(current ? `${current}\n${phrase}` : phrase)
-  })
+  const append = useCallback(
+    (phrase: string) => {
+      const current = valueRef.current.replace(/\s+$/, '')
+      apply(current ? `${current}\n${phrase}` : phrase)
+    },
+    [apply]
+  )
 
-  const status = voice.loading
-    ? 'Getting ready…'
-    : voice.listening
-      ? 'Listening — speak now'
-      : voice.error
-        ? voice.error
-        : voice.supported
-          ? 'Tap the microphone and speak your notes'
-          : 'Voice input is not available here — you can still type.'
+  // On-device Moonshine is the default so a worker's voice never leaves the
+  // phone; the cloud path is opt-in for noisy sites or a slow device.
+  const [mode, setMode] = useState<'device' | 'cloud'>('device')
+  const device = useVoiceInput(append)
+  const cloud = useCloudTranscribe(append)
+
+  const usingCloud = mode === 'cloud' && cloud.supported
+  const active = usingCloud ? cloud.recording : device.listening
+  const busy = usingCloud ? cloud.busy : device.loading
+  const failure = usingCloud ? cloud.error : device.error
+  const canRecord = usingCloud ? cloud.supported : device.supported
+
+  const status = busy
+    ? usingCloud
+      ? 'Transcribing your clip…'
+      : 'Getting ready…'
+    : active
+      ? usingCloud
+        ? 'Recording — tap to send'
+        : 'Listening — speak now'
+      : failure
+        ? failure
+        : !canRecord
+          ? 'Recording is not available here — you can still type.'
+          : usingCloud
+            ? 'Tap to record a clip; tap again to transcribe it.'
+            : 'Tap the microphone and speak your notes'
+
+  const toggle = usingCloud ? cloud.toggle : device.toggle
 
   return (
     <Modal
@@ -383,17 +593,39 @@ function DictateSheet({
       }
     >
       <div className="dictate">
+        {cloud.supported ? (
+          <div className="dictate-modes" role="group" aria-label="Dictation mode">
+            <button
+              type="button"
+              className={mode === 'device' ? 'on' : ''}
+              onClick={() => setMode('device')}
+              disabled={cloud.recording || device.listening}
+              aria-pressed={mode === 'device'}
+            >
+              On device
+            </button>
+            <button
+              type="button"
+              className={mode === 'cloud' ? 'on' : ''}
+              onClick={() => setMode('cloud')}
+              disabled={cloud.recording || device.listening}
+              aria-pressed={mode === 'cloud'}
+            >
+              Cloud (GPT)
+            </button>
+          </div>
+        ) : null}
         <button
           type="button"
-          className={`dictate-mic${voice.listening ? ' live' : ''}`}
-          onClick={voice.toggle}
-          disabled={!voice.supported || voice.loading}
-          aria-pressed={voice.listening}
+          className={`dictate-mic${active ? ' live' : ''}`}
+          onClick={toggle}
+          disabled={!canRecord || busy}
+          aria-pressed={active}
         >
           <IconMic size={30} />
-          <span>{voice.listening ? 'Stop' : 'Speak'}</span>
+          <span>{active ? 'Stop' : usingCloud ? 'Record' : 'Speak'}</span>
         </button>
-        <p className={`dictate-status${voice.error ? ' error' : ''}`} role="status">
+        <p className={`dictate-status${failure ? ' error' : ''}`} role="status">
           {status}
         </p>
         <label className="label" htmlFor="field-remarks">
@@ -407,7 +639,11 @@ function DictateSheet({
           onChange={(event) => apply(event.target.value)}
           placeholder="What you said appears here. You can also type or correct it."
         />
-        <p className="hint">Everything you say lands here — edit or add anything before you send.</p>
+        <p className="hint">
+          {usingCloud
+            ? 'Your clip is sent to the server to be transcribed. Edit anything before you send.'
+            : 'Everything you say lands here — edit or add anything before you send.'}
+        </p>
       </div>
     </Modal>
   )
@@ -480,8 +716,14 @@ export function InspectorCapturePage() {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [sending, setSending] = useState(false)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+  // The "left the site" question the worker has swiped away, keyed by the moment
+  // the server raised it so a fresh prompt shows again.
+  const [hiddenPrompt, setHiddenPrompt] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const urlsRef = useRef(new Set<string>())
+
+  // The automatic check-in and the manual Start/Pause/End timer for this project.
+  const field = useFieldSession(site?.siteId ?? null)
 
   useEffect(() => {
     document.title = 'Site capture · CPPI'
@@ -595,7 +837,10 @@ export function InspectorCapturePage() {
       await runWithLimit(pending, 3, async (item) => {
         try {
           const uploaded = await uploadSiteFile(site.siteId, item.file, {
-            category: item.kind === 'photo' ? 'progress' : 'other'
+            category: item.kind === 'photo' ? 'progress' : 'other',
+            // Pin the photo/document where the device stood, so a field capture
+            // carries a location the office can see on the map.
+            geo: coords ? { lat: coords.latitude, lng: coords.longitude } : undefined
           })
           assetIds.set(item.id, uploaded.assetId)
           patch(item.id, { status: 'done', assetId: uploaded.assetId, error: undefined })
@@ -682,6 +927,20 @@ export function InspectorCapturePage() {
           <IconAlert size={18} />
           <span>You are not on any project yet. Ask your office to add you, then come back.</span>
         </div>
+      ) : null}
+
+      {field.session ? (
+        <SessionBanner
+          session={field.session}
+          workedMs={field.workedMs}
+          busy={field.busy}
+          error={field.error}
+          onStart={() => void field.start()}
+          onPause={(reason) => void field.pause(reason)}
+          onResume={() => void field.resume()}
+          onEnd={() => void field.end()}
+          onCheckIn={() => void field.checkIn()}
+        />
       ) : null}
 
       <div className="field-grid">
@@ -809,6 +1068,16 @@ export function InspectorCapturePage() {
             setPickerOpen(false)
           }}
           onClose={() => setPickerOpen(false)}
+        />
+      ) : null}
+
+      {field.session?.prompt && field.session.promptSince !== hiddenPrompt ? (
+        <LeftSitePrompt
+          autoCloseAt={field.session.autoCloseAt}
+          busy={field.busy}
+          onBreak={() => void field.pause('break')}
+          onEnd={() => void field.end()}
+          onClose={() => setHiddenPrompt(field.session?.promptSince ?? null)}
         />
       ) : null}
     </FieldShell>

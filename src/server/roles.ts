@@ -36,12 +36,19 @@ export const SUPER_ADMIN_ROLE = 'super_admin'
  * is what keeps the account out of the office portal entirely.
  */
 export const SITE_INSPECTOR_ROLE = 'site_inspector'
+/**
+ * An external trade account — a framer, plumber, electrician or HVAC contractor
+ * invited into the workspace. It is scoped by the trade on the user record, so
+ * it only ever sees the scopes of work and invoices raised for its own trade.
+ */
+export const CONTRACTOR_ROLE = 'contractor'
 
 export const BUILTIN_ROLE_IDS: readonly string[] = [
   ADMIN_ROLE,
   MANAGER_ROLE,
   VIEWER_ROLE,
   SITE_INSPECTOR_ROLE,
+  CONTRACTOR_ROLE,
   SUPER_ADMIN_ROLE
 ]
 
@@ -80,6 +87,18 @@ const MANAGER_PERMISSIONS: Permissions = {
   downloadFiles: true,
   viewBudget: false,
   editDetails: true
+}
+
+/**
+ * A contractor sees only its own trade's scope and raises invoices against it:
+ * it uploads the paperwork and downloads what it is sent, but never sees a
+ * budget or edits the project's details.
+ */
+const CONTRACTOR_PERMISSIONS: Permissions = {
+  uploadFiles: true,
+  downloadFiles: true,
+  viewBudget: false,
+  editDetails: false
 }
 
 export function isBuiltinRole(roleId: string): boolean {
@@ -130,6 +149,14 @@ export function builtinRoles(): RoleRecord[] {
       builtin: true,
       surface: 'inspector',
       permissions: SITE_INSPECTOR_PERMISSIONS,
+      createdAt: now,
+      updatedAt: now
+    },
+    {
+      roleId: CONTRACTOR_ROLE,
+      name: 'Contractor',
+      builtin: true,
+      permissions: CONTRACTOR_PERMISSIONS,
       createdAt: now,
       updatedAt: now
     }

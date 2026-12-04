@@ -14,6 +14,7 @@ import { ChatPage } from './pages/Chat'
 import { SettingsPage } from './pages/Settings'
 import { AdminInvitesPage } from './pages/AdminInvites'
 import { AdminUsersPage } from './pages/AdminUsers'
+import { AdminWorkspacePage } from './pages/AdminWorkspace'
 import { InviteAcceptPage } from './pages/InviteAccept'
 import { InspectorCapturePage, InspectorReportsPage } from './pages/Inspector'
 import { SiteReportsPage } from './pages/SiteReports'
@@ -108,6 +109,14 @@ export default function App() {
             element={
               <Protected admin>
                 <AdminUsersPage />
+              </Protected>
+            }
+          />
+          <Route
+            path="/admin/plan"
+            element={
+              <Protected admin>
+                <AdminWorkspacePage />
               </Protected>
             }
           />

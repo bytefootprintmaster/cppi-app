@@ -13,6 +13,7 @@ import {
   IconLogOut,
   IconMail,
   IconMenu,
+  IconReceipt,
   IconScale,
   IconSearch,
   IconSettings,
@@ -195,6 +196,7 @@ function Shell() {
                 <div className="nav-label">Administration</div>
                 <NavItem to="/admin/invites" icon={<IconMail />} label="Invitations" pathname={location.pathname} />
                 <NavItem to="/admin/users" icon={<IconUsers />} label="Users & roles" pathname={location.pathname} />
+                <NavItem to="/admin/plan" icon={<IconReceipt />} label="Plan & packaging" pathname={location.pathname} />
               </>
             ) : null}
           </nav>

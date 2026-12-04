@@ -1,12 +1,24 @@
-import { Router } from 'express'
+import { Router, raw } from 'express'
 import { randomUUID } from 'node:crypto'
 import { T, getItem, putItem, scanAll, updateFields } from '../db'
-import { HttpError, asyncHandler, optStr, str } from '../lib/http'
+import { HttpError, asyncHandler, oneOf, optStr, str } from '../lib/http'
 import { requireAuth } from '../auth'
 import { accessibleSites, canReviewReports, canWrite, requireSiteAccess } from '../services'
 import { buildObjectKey, getObjectBytes, presignDownload, putObject } from '../s3'
 import { formatBytes, renderSiteReportPdf } from '../pdf'
-import type { AssetRecord, SiteRecord, SiteReportView } from '../types'
+import {
+  activeSessionView,
+  checkIn,
+  distanceMeters,
+  endSession,
+  pauseSession,
+  recordPing,
+  resumeSession,
+  startSession,
+  toView
+} from '../fieldSessions'
+import { transcribeAudio } from '../transcribe'
+import type { AssetRecord, SiteRecord, SiteReportView, SiteSessionPause } from '../types'
 
 /**
  * The field capture surface, as seen from the server.
@@ -34,18 +46,6 @@ function coordinate(value: unknown, field: string, limit: number): number | unde
     throw new HttpError(400, `"${field}" must be a number between -${limit} and ${limit}`)
   }
   return n
-}
-
-/** Great-circle distance in metres, good enough to tell one driveway from the next. */
-function distanceMeters(aLat: number, aLng: number, bLat: number, bLng: number): number {
-  const R = 6371000
-  const toRad = (deg: number) => (deg * Math.PI) / 180
-  const dLat = toRad(bLat - aLat)
-  const dLng = toRad(bLng - aLng)
-  const h =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * Math.sin(dLng / 2) ** 2
-  return Math.round(2 * R * Math.asin(Math.min(1, Math.sqrt(h))))
 }
 
 /** A distance a person would say out loud, e.g. "about 40 m from this project". */
@@ -328,3 +328,87 @@ inspectionRouter.get('/reports/:siteId/:assetId/url', asyncHandler(async (req, r
     contentType: asset.contentType
   })
 }))
+
+/* ----------------------------- site sessions ----------------------------- */
+
+/**
+ * Arrival: the field screen calls this the moment it opens on a project, which
+ * stamps the check-in time. Reopening the same project resumes the visit.
+ */
+inspectionRouter.post('/sessions/check-in', asyncHandler(async (req, res) => {
+  if (!canWrite(req.user!)) throw new HttpError(403, 'You do not have permission to check in')
+  const body = (req.body ?? {}) as Record<string, unknown>
+  const site = await requireSiteAccess(req.user!, str(body.siteId, 'siteId', 60))
+  const lat = coordinate(body.latitude, 'latitude', 90)
+  const lng = coordinate(body.longitude, 'longitude', 180)
+  res.json({ session: toView(await checkIn(req.user!, { site, lat, lng })) })
+}))
+
+/** The visit to draw in the banner, or `null` when the worker is not on a site. */
+inspectionRouter.get('/sessions/active', asyncHandler(async (req, res) => {
+  res.json({ session: await activeSessionView(req.user!) })
+}))
+
+inspectionRouter.post('/sessions/start', asyncHandler(async (req, res) => {
+  if (!canWrite(req.user!)) throw new HttpError(403, 'You do not have permission to run the timer')
+  res.json({ session: toView(await startSession(req.user!)) })
+}))
+
+inspectionRouter.post('/sessions/pause', asyncHandler(async (req, res) => {
+  if (!canWrite(req.user!)) throw new HttpError(403, 'You do not have permission to run the timer')
+  const body = (req.body ?? {}) as Record<string, unknown>
+  const reason = oneOf<SiteSessionPause>(body.reason, ['lunch', 'break'], 'reason')
+  res.json({ session: toView(await pauseSession(req.user!, reason)) })
+}))
+
+inspectionRouter.post('/sessions/resume', asyncHandler(async (req, res) => {
+  if (!canWrite(req.user!)) throw new HttpError(403, 'You do not have permission to run the timer')
+  res.json({ session: toView(await resumeSession(req.user!)) })
+}))
+
+inspectionRouter.post('/sessions/end', asyncHandler(async (req, res) => {
+  if (!canWrite(req.user!)) throw new HttpError(403, 'You do not have permission to run the timer')
+  res.json({ session: toView(await endSession(req.user!)) })
+}))
+
+/**
+ * A position report from the phone. The server only compares it to the project
+ * perimeter — it is not stored — and replies with the visit so the banner and
+ * the "you've left the site" prompt stay in step.
+ */
+inspectionRouter.post('/sessions/ping', asyncHandler(async (req, res) => {
+  if (!canWrite(req.user!)) throw new HttpError(403, 'You do not have permission to report a position')
+  const body = (req.body ?? {}) as Record<string, unknown>
+  const lat = coordinate(body.latitude, 'latitude', 90)
+  const lng = coordinate(body.longitude, 'longitude', 180)
+  if (lat === undefined || lng === undefined) {
+    throw new HttpError(400, 'A position is required to check the project perimeter')
+  }
+  res.json({ session: await recordPing(req.user!, lat, lng) })
+}))
+
+/* ------------------------------ transcription ----------------------------- */
+
+/**
+ * The optional cloud dictation path. The phone records a clip and posts the raw
+ * bytes; the server forwards them to OpenAI and returns the text. `express.raw`
+ * hands us the body untouched — the global JSON parser skips an audio content
+ * type — so the recording is never base64-inflated.
+ */
+inspectionRouter.post(
+  '/transcribe',
+  raw({ type: () => true, limit: '25mb' }),
+  asyncHandler(async (req, res) => {
+    if (!canWrite(req.user!)) throw new HttpError(403, 'You do not have permission to dictate')
+    const bytes = req.body as unknown
+    if (!Buffer.isBuffer(bytes) || bytes.length === 0) {
+      throw new HttpError(400, 'Send the recorded audio in the request body')
+    }
+    const filename = optStr(req.query.filename, 120) ?? 'field-note.webm'
+    const headerType = req.headers['content-type']
+    const contentType =
+      optStr(req.query.contentType, 120) ?? (Array.isArray(headerType) ? headerType[0] : headerType) ?? 'audio/webm'
+    const text = await transcribeAudio(bytes, filename, contentType)
+    res.json({ text })
+  })
+)

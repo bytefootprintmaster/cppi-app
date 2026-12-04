@@ -153,7 +153,7 @@ export function regionForPlace(place: string, metas: RegulationsMetaRecord[]): P
   return { place: meta.place, placeName: meta.placeName ?? meta.place, matchedOn: 'region' }
 }
 
-function knownPlaces(): Promise<RegulationsMetaRecord[]> {
+export function knownPlaces(): Promise<RegulationsMetaRecord[]> {
   return scanAll<RegulationsMetaRecord>(T.regulationsMeta)
 }
 

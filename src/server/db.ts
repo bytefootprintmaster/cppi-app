@@ -28,6 +28,13 @@ export const T = {
   /** Role definitions: the three built-ins plus any custom roles an admin adds. */
   roles: `${env.TABLE_PREFIX}roles`,
   sites: `${env.TABLE_PREFIX}sites`,
+  /** One row per project: the knowledge-base facts municipal forms ask for. */
+  projectFacts: `${env.TABLE_PREFIX}project_facts`,
+  /** Contractor portal: scopes of work and white-label invoices, one set per project. */
+  scopes: `${env.TABLE_PREFIX}scopes`,
+  invoices: `${env.TABLE_PREFIX}invoices`,
+  /** Inbound project email: one row per message routed to a project's alias. */
+  inboundEmails: `${env.TABLE_PREFIX}inbound_emails`,
   stages: `${env.TABLE_PREFIX}stages`,
   milestones: `${env.TABLE_PREFIX}milestones`,
   folders: `${env.TABLE_PREFIX}folders`,
@@ -43,6 +50,8 @@ export const T = {
   findings: `${env.TABLE_PREFIX}findings`,
   relationships: `${env.TABLE_PREFIX}relationships`,
   kpis: `${env.TABLE_PREFIX}kpis`,
+  /** Field visits: the automatic check-in and the manual site-session timer. */
+  siteSessions: `${env.TABLE_PREFIX}site_sessions`,
   /** Assistant chat: saved conversation threads and their messages. */
   chatThreads: `${env.TABLE_PREFIX}chat_threads`,
   chatMessages: `${env.TABLE_PREFIX}chat_messages`,

@@ -65,7 +65,20 @@ const TABLE_DEFS = [
   // Role definitions. The built-in roles are seeded on first server start;
   // admins can add custom roles with their own permission bundles.
   { name: `${prefix}roles`, hash: 'roleId' },
-  { name: `${prefix}sites`, hash: 'siteId', gsis: [{ name: 'orgId-index', hash: 'orgId' }] },
+  { name: `${prefix}sites`, hash: 'siteId', gsis: [
+    { name: 'orgId-index', hash: 'orgId' },
+    // Resolves an inbound email's alias (a non-key attribute on sites) to the
+    // project it belongs to. Sparse: only projects that have an alias appear.
+    { name: 'inbound-index', hash: 'inboundAlias' }
+  ] },
+  // One row per project holding the knowledge-base facts (owner, roll number,
+  // legal description, zoning, scope metrics) that municipal forms are filled from.
+  { name: `${prefix}project_facts`, hash: 'siteId' },
+  // Contractor portal: scopes of work and white-label invoices, one set per project.
+  { name: `${prefix}scopes`, hash: 'siteId', range: 'scopeId' },
+  { name: `${prefix}invoices`, hash: 'siteId', range: 'invoiceId' },
+  // Inbound project email: one row per message delivered to a project's alias.
+  { name: `${prefix}inbound_emails`, hash: 'siteId', range: 'emailId' },
   { name: `${prefix}stages`, hash: 'siteId', range: 'stageId' },
   { name: `${prefix}milestones`, hash: 'siteId', range: 'milestoneId' },
   { name: `${prefix}folders`, hash: 'siteId', range: 'folderId' },
@@ -89,6 +102,10 @@ const TABLE_DEFS = [
   { name: `${prefix}findings`, hash: 'siteId', range: 'findingId' },
   { name: `${prefix}relationships`, hash: 'siteId', range: 'relId' },
   { name: `${prefix}kpis`, hash: 'userId' },
+  // Field visits: one row per site-session, keyed by the worker so the field
+  // screen can find its open visit without scanning. Holds the automatic
+  // check-in, the manual Start/End timer and the geofence auto-close state.
+  { name: `${prefix}site_sessions`, hash: 'userId', range: 'sessionId' },
   // Assistant chat. chat_threads: one row per saved conversation (listed per user).
   // chat_messages: the turns inside a thread, oldest first.
   { name: `${prefix}chat_threads`, hash: 'threadId', gsis: [{ name: 'user-index', hash: 'userId' }] },
@@ -192,6 +209,45 @@ async function ensureOrgIndexes() {
   }
 }
 
+/**
+ * The `inbound-index` GSI on `sites`, which resolves an inbound email alias to
+ * its project. Like `ensureOrgIndexes`, this adds the index in place on an
+ * install whose `sites` table predates it. No-op when it is already there.
+ */
+async function ensureInboundAliasIndex() {
+  const name = `${prefix}sites`
+  let desc
+  try {
+    desc = await ddb.send(new DescribeTableCommand({ TableName: name }))
+  } catch {
+    console.log(`• no index needed yet, table not created: ${name}`)
+    return
+  }
+
+  const has = (desc.Table?.GlobalSecondaryIndexes ?? []).some((g) => g.IndexName === 'inbound-index')
+  if (has) {
+    console.log(`• index exists: ${name}.inbound-index`)
+    return
+  }
+
+  await ddb.send(
+    new UpdateTableCommand({
+      TableName: name,
+      AttributeDefinitions: [{ AttributeName: 'inboundAlias', AttributeType: 'S' }],
+      GlobalSecondaryIndexUpdates: [
+        {
+          Create: {
+            IndexName: 'inbound-index',
+            KeySchema: [{ AttributeName: 'inboundAlias', KeyType: 'HASH' }],
+            Projection: { ProjectionType: 'ALL' }
+          }
+        }
+      ]
+    })
+  )
+  console.log(`✔ created index: ${name}.inbound-index`)
+}
+
 async function ensureBucket() {
   try {
     await s3.send(new HeadBucketCommand({ Bucket: bucket }))
@@ -246,5 +302,6 @@ async function ensureBucket() {
 
 await ensureTables()
 await ensureOrgIndexes()
+await ensureInboundAliasIndex()
 await ensureBucket()
 console.log('\n✅ Infrastructure ready.')

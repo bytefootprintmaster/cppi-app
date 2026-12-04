@@ -64,6 +64,24 @@ export const env = {
    * unset, a key is derived from JWT_SECRET so a single-node install still works.
    */
   TOKEN_ENCRYPTION_KEY: (process.env.TOKEN_ENCRYPTION_KEY ?? '').trim(),
+  // ---- Field capture ------------------------------------------------------
+  /**
+   * OpenAI key for the optional server-side transcription of field notes. Left
+   * unset, the field screen still dictates on-device through Moonshine; only the
+   * cloud "record and transcribe" option goes dark.
+   */
+  OPENAI_API_KEY: (process.env.OPENAI_API_KEY ?? '').trim(),
+  /** Model the cloud transcription uses. `gpt-4o-transcribe` or `whisper-1`. */
+  TRANSCRIBE_MODEL: (process.env.TRANSCRIBE_MODEL ?? 'gpt-4o-transcribe').trim(),
+  // ---- Inbound project email ----------------------------------------------
+  /** Domain the per-project aliases are built on, e.g. `inbox.cppimi.com`. */
+  INBOUND_EMAIL_DOMAIN: (process.env.INBOUND_EMAIL_DOMAIN ?? 'inbox.cppimi.com').trim(),
+  /**
+   * Shared secret the inbound-parse provider posts with in the
+   * `x-cppi-inbound-secret` header. Left unset, the webhook refuses every
+   * request, so inbound email stays off until it is configured.
+   */
+  INBOUND_EMAIL_SECRET: (process.env.INBOUND_EMAIL_SECRET ?? '').trim(),
   TABLE_PREFIX: process.env.TABLE_PREFIX ?? 'cppi_',
   // The Python agent's optional HTTP ingress, which backs the Assistant chat.
   AGENT_API_URL: (process.env.AGENT_API_URL ?? 'http://127.0.0.1:8790').replace(/\/+$/, ''),

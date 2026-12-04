@@ -15,11 +15,19 @@ import { searchRouter } from './routes/search'
 import { dashboardRouter } from './routes/dashboard'
 import { chatRouter } from './routes/chat'
 import { regulationsRouter } from './routes/regulations'
+import { formsRouter } from './routes/forms'
+import { contractorRouter } from './routes/contractor'
+import { inboundRouter, inboundWebhook } from './routes/inbound'
 import { integrationsRouter } from './routes/integrations'
 
 const app = express()
 app.disable('x-powered-by')
 app.set('trust proxy', 1)
+// The inbound email webhook carries base64 attachments, so it gets its own, larger
+// body limit and is parsed ahead of the shared JSON middleware. It authenticates
+// with a provider secret rather than a session, so it also sits ahead of
+// `authenticate` — everything below it is parsed at the normal limit.
+app.post('/api/inbound/webhook', express.json({ limit: '30mb' }), inboundWebhook)
 app.use(express.json({ limit: '1mb' }))
 app.use(authenticate)
 
@@ -35,6 +43,9 @@ app.use('/api/sites', siteRouter)
 app.use('/api/search', searchRouter)
 app.use('/api/dashboard', dashboardRouter)
 app.use('/api/regulations', regulationsRouter)
+app.use('/api/forms', formsRouter)
+app.use('/api/contractor', contractorRouter)
+app.use('/api/inbound', inboundRouter)
 app.use('/api/chat', chatRouter)
 app.use('/api/integrations', integrationsRouter)
 

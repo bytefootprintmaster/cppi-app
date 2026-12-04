@@ -32,7 +32,7 @@ function guessType(file: File): 'image' | 'document' {
 export async function uploadSiteFile(
   siteId: string,
   file: File,
-  options: { category?: AssetCategory; tags?: string[] } = {}
+  options: { category?: AssetCategory; tags?: string[]; geo?: { lat: number; lng: number } } = {}
 ): Promise<UploadedAsset> {
   const type = guessType(file)
   const contentType = file.type || 'application/octet-stream'
@@ -71,7 +71,11 @@ export async function uploadSiteFile(
       contentType,
       size: file.size,
       category: options.category ?? (type === 'image' ? 'progress' : 'other'),
-      tags: options.tags
+      tags: options.tags,
+      // The device's position at capture time, and the moment it happened —
+      // distinct from the upload time the server stamps.
+      geo: options.geo,
+      capturedAt: new Date().toISOString()
     }
   })
 

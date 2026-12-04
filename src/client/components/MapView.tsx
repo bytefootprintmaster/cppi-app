@@ -19,6 +19,9 @@ import {
 // a URL gives us an asset Vite does emit, so the worker loads in dev and prod.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { formatMoney } from '../lib/format'
+import { useAuth } from '../lib/auth'
+import { hasFeature } from '../../server/entitlements'
+import { IconCollapse, IconExpand, IconExternal } from './icons'
 import type { SiteStatus } from '../../server/types'
 
 /** A project reduced to what a pin needs to say. */
@@ -161,6 +164,20 @@ function placeOf(site: MapSite): PlaceKey | null {
   if (/\bmilton\b/.test(where)) return 'milton'
   if (/\bcambridge\b/.test(where)) return 'cambridge'
   if (/\boshawa\b/.test(where)) return 'oshawa'
+  if (/\bwhitby\b/.test(where)) return 'whitby'
+  if (/\bpickering\b/.test(where)) return 'pickering'
+  if (/\bclarington\b/.test(where)) return 'clarington'
+  if (/\bburlington\b/.test(where)) return 'burlington'
+  if (/\boakville\b/.test(where)) return 'oakville'
+  if (/\bhalton hills\b/.test(where)) return 'halton-hills'
+  if (/\bkitchener\b/.test(where)) return 'kitchener'
+  // After Cambridge and Kitchener, so "Waterloo Region" addresses still resolve.
+  if (/\bwaterloo\b/.test(where)) return 'waterloo'
+  if (/\binnisfil\b/.test(where)) return 'innisfil'
+  // New Tecumseth's three urban areas are Alliston, Beeton and Tottenham.
+  if (/\btecumseth\b|\balliston\b|\bbeeton\b|\btottenham\b/.test(where)) return 'new-tecumseth'
+  if (/\borillia\b/.test(where)) return 'orillia'
+  if (/\bwasaga\b/.test(where)) return 'wasaga-beach'
   return null
 }
 
@@ -170,6 +187,29 @@ function detectPlace(sites: MapSite[]): PlaceKey {
     if (match) return match
   }
   return 'ajax'
+}
+
+/**
+ * The Region of Durham's engineering records — the As-Built Drawings Viewer and
+ * the Works open-data catalogue that carry sanitary, water and service
+ * connections. They are linked rather than proxied: both are Region-run viewers
+ * with their own search, so the map points a user at the authoritative source.
+ * Ajax and Oshawa sit inside Durham, so only their maps offer the link.
+ */
+const DURHAM_LINKS: { label: string; url: string }[] = [
+  {
+    label: 'Region of Durham As-Built drawings',
+    url: 'https://gisapps.durham.ca/vertigisstudio/web/?app=302f7a1db7f64c9d947ee7da1d50ed39'
+  },
+  { label: 'Durham Works open data', url: 'https://opendata.durham.ca/search?tags=Durham%2520Works' }
+]
+
+const ENGINEERING_LINKS: Partial<Record<PlaceKey, { label: string; url: string }[]>> = {
+  ajax: DURHAM_LINKS,
+  oshawa: DURHAM_LINKS,
+  whitby: DURHAM_LINKS,
+  pickering: DURHAM_LINKS,
+  clarington: DURHAM_LINKS
 }
 
 /** The renderer's layer ids for one overlay, so add/show/hide agree on names. */
@@ -436,12 +476,16 @@ interface MapViewProps {
  * pages that actually show a map.
  */
 export function MapView({ sites, mode = 'portfolio', height = 460, onSelect }: MapViewProps) {
+  const { user } = useAuth()
+  // Expanding the map to cover the whole screen is part of the Pro packaging.
+  const canFullscreen = hasFeature({ plan: user?.plan ?? 'pro' }, 'fullScreenGis')
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
   const moduleRef = useRef<MapLibre | null>(null)
   const sitesRef = useRef(sites)
   sitesRef.current = sites
   const [ready, setReady] = useState(false)
+  const [fullscreen, setFullscreen] = useState(false)
   const [wardsOn, setWardsOn] = useState(true)
   const [hasWards, setHasWards] = useState(false)
   const [neighbourhoodsOn, setNeighbourhoodsOn] = useState(true)
@@ -453,14 +497,13 @@ export function MapView({ sites, mode = 'portfolio', height = 460, onSelect }: M
   // project sits there. Defaults to Ajax so maps with no located pins are unchanged.
   const place = useMemo(() => detectPlace(sites), [siteSignature])
   const pack = OVERLAY_PACKS[place]
-  // One toggle state spans both packs; the ids never collide, so a single record
+  // One toggle state spans every pack; the ids never collide, so a single record
   // survives a change of municipality without any extra bookkeeping.
   const [overlayOn, setOverlayOn] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(
-      [...OVERLAY_PACKS.ajax.layers, ...OVERLAY_PACKS.barrie.layers].map((layer) => [
-        layer.id,
-        layer.defaultOn === true
-      ])
+      Object.values(OVERLAY_PACKS)
+        .flatMap((p) => p.layers)
+        .map((layer) => [layer.id, layer.defaultOn === true])
     )
   )
   const overlayOnSig = JSON.stringify(overlayOn)
@@ -831,10 +874,42 @@ export function MapView({ sites, mode = 'portfolio', height = 460, onSelect }: M
     return () => observer.disconnect()
   }, [])
 
+  // Expanding to full screen changes the map's box, so MapLibre has to re-measure
+  // after the class lands. The page behind is locked from scrolling and Escape
+  // closes the view, which is what a full-screen surface is expected to do.
+  useEffect(() => {
+    document.body.style.overflow = fullscreen ? 'hidden' : ''
+    const id = window.setTimeout(() => mapRef.current?.resize(), 0)
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setFullscreen(false)
+    }
+    if (fullscreen) window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.clearTimeout(id)
+      document.body.style.overflow = ''
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [fullscreen])
+
   return (
     // The height is handed to CSS so phones can cap it against the viewport.
-    <div className="map-shell" style={{ '--map-h': `${height}px` } as CSSProperties}>
+    <div
+      className={`map-shell${fullscreen ? ' map-shell-fs' : ''}`}
+      style={{ '--map-h': `${height}px` } as CSSProperties}
+    >
       <div className="map-canvas" ref={containerRef} />
+      {canFullscreen ? (
+        <button
+          type="button"
+          className="map-fs-btn"
+          aria-label={fullscreen ? 'Exit full screen' : 'Expand map'}
+          aria-pressed={fullscreen}
+          title={fullscreen ? 'Exit full screen' : 'Expand map'}
+          onClick={() => setFullscreen((value) => !value)}
+        >
+          {fullscreen ? <IconCollapse size={16} /> : <IconExpand size={16} />}
+        </button>
+      ) : null}
       <div className="map-layer-toggles">
         {OVERLAY_GROUPS.map((group) => {
           const layers = pack.layers.filter((layer) => layer.group === group)
@@ -890,6 +965,23 @@ export function MapView({ sites, mode = 'portfolio', height = 460, onSelect }: M
                 Neighbourhoods
               </button>
             ) : null}
+          </div>
+        ) : null}
+        {ENGINEERING_LINKS[place] ? (
+          <div className="map-layer-section">
+            <div className="map-layer-group">Region of Durham</div>
+            {ENGINEERING_LINKS[place]!.map((link) => (
+              <a
+                key={link.url}
+                className="map-layer-toggle map-layer-link"
+                href={link.url}
+                target="_blank"
+                rel="noreferrer noopener"
+              >
+                <IconExternal size={13} />
+                {link.label}
+              </a>
+            ))}
           </div>
         ) : null}
       </div>

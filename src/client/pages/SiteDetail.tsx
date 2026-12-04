@@ -16,6 +16,9 @@ import { formatDate, formatDateTime, formatMoney, humanBytes, relativeTime } fro
 import { recordSiteVisit } from '../lib/recent'
 import { PageBody, PageHeader } from '../components/Layout'
 import { SiteFormModal } from '../components/SiteForm'
+import { MunicipalForms } from '../components/MunicipalForms'
+import { InboundEmail } from '../components/InboundEmail'
+import { Contractor } from '../components/Contractor'
 import { Uploader } from '../components/Uploader'
 import { MapView, type MapSite } from '../components/MapView'
 import {
@@ -167,9 +170,30 @@ const FINDING_SEVERITY_TONE: Record<FindingSeverity, 'red' | 'amber' | 'gray'> =
   low: 'gray'
 }
 
-type Tab = 'overview' | 'timeline' | 'framework' | 'budget' | 'files' | 'remarks' | 'findings'
+type Tab =
+  | 'overview'
+  | 'timeline'
+  | 'framework'
+  | 'budget'
+  | 'files'
+  | 'forms'
+  | 'contractor'
+  | 'email'
+  | 'remarks'
+  | 'findings'
 
-const TAB_KEYS: Tab[] = ['overview', 'timeline', 'framework', 'budget', 'files', 'remarks', 'findings']
+const TAB_KEYS: Tab[] = [
+  'overview',
+  'timeline',
+  'framework',
+  'budget',
+  'files',
+  'forms',
+  'contractor',
+  'email',
+  'remarks',
+  'findings'
+]
 
 export function SiteDetailPage() {
   const { siteId = '' } = useParams()
@@ -297,6 +321,9 @@ export function SiteDetailPage() {
               ['framework', 'Framework'],
               ['budget', 'Budget'],
               ['files', 'Files'],
+              ['forms', 'Forms'],
+              ['contractor', 'Contractor'],
+              ['email', 'Email'],
               ['findings', 'Findings'],
               ['remarks', 'Remarks']
             ] as Array<[Tab, string]>
@@ -348,6 +375,11 @@ export function SiteDetailPage() {
               focusAssetId={focusAssetId}
             />
           ) : null}
+          {tab === 'forms' ? <MunicipalForms siteId={site.siteId} canWrite={canWrite} /> : null}
+          {tab === 'contractor' ? (
+            <Contractor siteId={site.siteId} canWrite={canWrite} isAdmin={isAdmin} />
+          ) : null}
+          {tab === 'email' ? <InboundEmail siteId={site.siteId} canWrite={canWrite} /> : null}
           {tab === 'findings' ? <FindingsTab siteId={site.siteId} isAdmin={isAdmin} /> : null}
           {tab === 'remarks' ? <RemarksTab siteId={site.siteId} stages={stages} canWrite={canWrite} /> : null}
         </TabPanel>

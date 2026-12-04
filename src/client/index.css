@@ -3046,6 +3046,41 @@ tr.drop-target > td {
   border-bottom-color: var(--surface);
 }
 
+/* Expanded map: fills the viewport so GIS and zoning layers can be read without
+   the surrounding page. Escape collapses it (handled in MapView). */
+.map-shell-fs {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  height: 100%;
+  border: none;
+  border-radius: 0;
+}
+
+/* The expand/collapse control, docked below MapLibre's own control stack. */
+.map-fs-btn {
+  position: absolute;
+  top: 92px;
+  right: 10px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(6px);
+  box-shadow: var(--shadow-sm);
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.map-fs-btn:hover { color: var(--green-700); border-color: var(--line-strong); }
+.map-fs-btn:focus-visible { outline: none; box-shadow: var(--ring); }
+
 /* GIS overlay toggles, stacked and docked opposite MapLibre's own control stack. */
 .map-layer-toggles {
   position: absolute;
@@ -3099,6 +3134,13 @@ tr.drop-target > td {
 .map-layer-toggle:hover { color: var(--green-700); border-color: var(--line-strong); }
 .map-layer-toggle:focus-visible { outline: none; box-shadow: var(--ring); }
 .map-layer-toggle[aria-pressed='false'] { color: var(--muted); }
+
+/* External engineering-data links, styled as toggles but behaving as anchors. */
+.map-layer-link {
+  text-decoration: none;
+  max-width: 230px;
+}
+.map-layer-link:hover { text-decoration: none; }
 
 .map-layer-swatch {
   width: 14px;
@@ -3282,6 +3324,187 @@ tr.drop-target > td {
 }
 .reg-doc-terms { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
 .reg-doc-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+/* Municipal forms: the facts editor and the auto-fill preview. */
+.mform-fact-wide { grid-column: 1 / -1; }
+.mform-assigns { display: flex; flex-direction: column; gap: 12px; }
+.mform-assign {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--green-50);
+}
+.mform-assign-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.mform-assign-key { font-size: 13px; font-weight: 700; color: var(--green-700); }
+.mform-assign-field {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mform-assign-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+.mform-assign-x:hover { border-color: var(--red); color: var(--red); }
+.mform-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.mform-result-group { display: flex; flex-direction: column; gap: 8px; }
+.mform-result-title { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+.mform-result { margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.mform-result-row {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13.5px;
+}
+.mform-result-row:last-child { border-bottom: none; }
+.mform-result-row dt { color: var(--muted); font-weight: 600; }
+.mform-result-row dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+
+/* Packaging / plan matrix. */
+.plan-card { display: flex; flex-direction: column; gap: 4px; }
+.plan-card.is-current { border-color: var(--green-700); box-shadow: 0 0 0 1px var(--green-700) inset; }
+.plan-features { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+.plan-features li { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: var(--ink); }
+.plan-features li svg { flex-shrink: 0; margin-top: 1px; color: var(--green-700); }
+.plan-workspaces { display: flex; flex-direction: column; }
+.plan-workspace-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.plan-workspace-row:last-child { border-bottom: none; }
+.plan-workspace-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Contractor portal: scopes of work and white-label invoices. */
+.contract-list { display: flex; flex-direction: column; }
+.contract-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.contract-row:last-child { border-bottom: none; }
+.contract-row-main { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.contract-row-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.contract-row-title { font-weight: 700; overflow-wrap: anywhere; }
+.contract-row-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.contract-row-actions { display: flex; align-items: center; gap: 6px; }
+
+.contract-lines { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.contract-lines-head,
+.contract-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px 72px 110px 96px 28px;
+  gap: 8px;
+  align-items: center;
+}
+.contract-lines-head { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.contract-lines-head-invoice,
+.contract-line-invoice { grid-template-columns: minmax(0, 1fr) 72px 110px 96px 28px; }
+.contract-lines-total { text-align: right; }
+.contract-line-total { text-align: right; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+
+.invoice-brand { display: flex; align-items: center; gap: 14px; }
+.invoice-logo {
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  color: var(--muted);
+  background: var(--surface);
+  flex-shrink: 0;
+}
+.invoice-logo img { width: 100%; height: 100%; object-fit: contain; }
+.invoice-brand-upload { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.invoice-brand-upload .btn { cursor: pointer; }
+.invoice-totals { display: flex; flex-direction: column; gap: 6px; align-self: flex-end; min-width: 240px; }
+.invoice-total-row { display: flex; align-items: center; justify-content: space-between; gap: 24px; font-size: 13.5px; }
+.invoice-total-row span:last-child { font-variant-numeric: tabular-nums; }
+.invoice-total-grand { border-top: 1px solid var(--line); padding-top: 6px; font-weight: 700; font-size: 15px; }
+
+/* Inbound project email: the project's address and what has arrived on it. */
+.inbound-alias {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--green-50);
+}
+.inbound-alias-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  flex: 1;
+  min-width: 0;
+}
+.inbound-alias .btn { margin-left: auto; }
+
+.inbound-list { display: flex; flex-direction: column; }
+.inbound-row { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.inbound-row:last-child { border-bottom: none; }
+.inbound-row-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.inbound-row-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.inbound-row-subject { font-weight: 700; overflow-wrap: anywhere; }
+.inbound-row-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.inbound-row-text {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-soft);
+  white-space: pre-wrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.inbound-files { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.inbound-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 7px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  color: var(--ink);
+}
+.inbound-file:hover:not(:disabled) { background: var(--green-50); border-color: var(--green-200); }
+.inbound-file:disabled { opacity: 0.6; cursor: progress; }
+.inbound-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inbound-file-size { color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* The reader. */
 .reg-document { display: flex; flex-direction: column; gap: 14px; }
@@ -3629,6 +3852,139 @@ tr.drop-target > td {
   line-height: 1.45;
 }
 .field-warning svg { flex-shrink: 0; }
+
+/* ------------------------------- work session ------------------------------- */
+
+/* The persistent strip above the tiles: where the worker is checked in and how
+   long they have been on the clock. It borrows the project picker's translucent
+   card so the page still reads as one column. */
+.field-session {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.07);
+}
+.field-session-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.field-session-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.field-session-dot {
+  flex-shrink: 0;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--field-muted);
+}
+.field-session-time {
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+.field-session-sub { font-size: 15px; color: var(--field-muted); }
+.field-session-actions,
+.field-session-pause { display: flex; flex-wrap: wrap; gap: 10px; }
+.field-session-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(251, 191, 36, 0.36);
+  border-radius: var(--radius-sm);
+  background: rgba(180, 83, 9, 0.2);
+  color: #fde3b7;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.field-session-note svg { flex-shrink: 0; }
+.field-session-error { margin: 0; font-size: 15px; font-weight: 600; color: #fecaca; }
+
+/* State reads from the dot alone: blue waiting, green running, amber paused. */
+.field-session.checked_in .field-session-dot { background: #93c5fd; }
+.field-session.open .field-session-dot { background: var(--green-300); }
+.field-session.paused .field-session-dot { background: #fbbf24; }
+.field-session.closed .field-session-dot { background: var(--field-muted); }
+.field-session.closed { opacity: 0.88; }
+.field-session.away .field-session-dot {
+  background: #fbbf24;
+  animation: field-session-pulse 1.8s ease-in-out infinite;
+}
+@keyframes field-session-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.4); }
+  50% { box-shadow: 0 0 0 8px rgba(251, 191, 36, 0); }
+}
+
+/* The session buttons are shared by the banner (on the dark shell) and the
+   leave-site prompt (inside a white sheet), so only the layout lives here and
+   each surface colours its own. Primary is a brand fill, legible on both. */
+.field-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 11px 18px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.field-btn:active:not(:disabled) { transform: translateY(1px); }
+.field-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.field-btn:focus-visible { outline: none; box-shadow: var(--ring); }
+.field-btn.primary {
+  background: linear-gradient(180deg, var(--green-400), var(--green-600));
+  color: #fff;
+  box-shadow: 0 8px 20px rgba(16, 147, 95, 0.3);
+}
+.field-btn.primary:hover:not(:disabled) { background: linear-gradient(180deg, var(--green-300), var(--green-500)); }
+.field-btn.small { min-height: 40px; padding: 8px 14px; font-size: 14px; }
+
+/* On the dark banner the secondary taps are quiet translucent wells. */
+.field-session .field-btn:not(.primary) {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: var(--field-line);
+  color: #e6f6ee;
+}
+.field-session .field-btn:not(.primary):hover:not(:disabled) { background: rgba(255, 255, 255, 0.17); }
+.field-session .field-btn.ghost { background: transparent; }
+
+/* Inside the white prompt sheet they follow the office buttons. */
+.field-prompt .field-btn:not(.primary) {
+  background: var(--surface);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+.field-prompt .field-btn:not(.primary):hover:not(:disabled) { background: var(--green-50); border-color: var(--green-200); }
+
+/* ------------------------------ leave-site prompt ------------------------------ */
+
+.field-prompt { display: flex; flex-direction: column; gap: 14px; }
+.field-prompt p { font-size: 15px; line-height: 1.5; color: var(--ink-soft); }
+.field-prompt .hint { color: var(--muted); }
+.field-prompt-actions { display: flex; flex-direction: column; gap: 10px; }
+
+@media (min-width: 480px) {
+  .field-prompt-actions { flex-direction: row; }
+  .field-prompt-actions .field-btn { flex: 1; }
+}
 
 /* -------------------------------- four tiles -------------------------------- */
 
@@ -4037,6 +4393,32 @@ tr.drop-target > td {
 }
 .dictate-status { margin: 0; text-align: center; font-size: 15px; color: var(--muted); }
 .dictate-status.error { color: var(--red); font-weight: 600; }
+/* On-device vs cloud dictation. A quiet segmented control on the white sheet,
+   shown only when the browser can record a clip for the cloud path. */
+.dictate-modes {
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--canvas);
+}
+.dictate-modes button {
+  flex: 1;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.dictate-modes button.on { background: var(--surface); color: var(--green-700); box-shadow: var(--shadow-sm); }
+.dictate-modes button:disabled { opacity: 0.5; cursor: not-allowed; }
+.dictate-modes button:focus-visible { outline: none; box-shadow: var(--ring); }
 .field-textarea { font-size: 15px; line-height: 1.6; resize: vertical; }
 
 /* ------------------------------- site picker ------------------------------- */
