@@ -152,7 +152,6 @@ export function SearchPage() {
                   value={input}
                   onChange={(event) => setInput(event.target.value)}
                   aria-label="Search files"
-                  autoFocus
                 />
                 {input ? (
                   <button

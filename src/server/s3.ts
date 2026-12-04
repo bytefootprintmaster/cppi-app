@@ -1,5 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
+import {
+  DeleteObjectCommand,
+  DeleteObjectsCommand,
+  GetObjectCommand,
+  ListObjectsV2Command,
+  PutObjectCommand,
+  S3Client
+} from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { env } from './env'
 import { HttpError } from './lib/http'
@@ -37,6 +44,33 @@ export function presignDownload(key: string, expiresIn = 900, downloadName?: str
 
 export async function deleteObject(key: string): Promise<void> {
   await s3.send(new DeleteObjectCommand({ Bucket: env.S3_BUCKET, Key: key }))
+}
+
+/**
+ * Delete every object under a key prefix — everything a project ever stored,
+ * including uploads that never got an asset row. Used when a project or a whole
+ * workspace is erased. Returns how many objects were removed.
+ */
+export async function deletePrefix(prefix: string): Promise<number> {
+  let removed = 0
+  let ContinuationToken: string | undefined
+  do {
+    const listed = await s3.send(
+      new ListObjectsV2Command({ Bucket: env.S3_BUCKET, Prefix: prefix, ContinuationToken })
+    )
+    const objects = (listed.Contents ?? [])
+      .map((obj) => obj.Key)
+      .filter((key): key is string => Boolean(key))
+      .map((Key) => ({ Key }))
+    if (objects.length > 0) {
+      await s3.send(
+        new DeleteObjectsCommand({ Bucket: env.S3_BUCKET, Delete: { Objects: objects, Quiet: true } })
+      )
+      removed += objects.length
+    }
+    ContinuationToken = listed.IsTruncated ? listed.NextContinuationToken : undefined
+  } while (ContinuationToken)
+  return removed
 }
 
 /**

@@ -7,6 +7,7 @@ import { HttpError, asyncHandler, oneOf, optStr, str } from '../lib/http'
 import { findPasswordCredential, findUserByEmail, requireAdmin, upsertPasswordCredential } from '../auth'
 import { orgIdOf } from '../services'
 import { getOrg, listOrgs, queryByOrg } from '../orgs'
+import { recordAudit } from '../compliance'
 import { ADMIN_ROLE, SUPER_ADMIN_ROLE, isBuiltinRole, isSuperAdmin, listRoles } from '../roles'
 import type {
   InviteRecord,
@@ -157,6 +158,7 @@ adminRouter.post('/roles', asyncHandler(async (req, res) => {
     updatedAt: ts
   }
   await putItem(T.roles, role)
+  await recordAudit(req, 'role.create', { targetType: 'role', targetId: role.roleId, detail: role.name })
   res.status(201).json({ role })
 }))
 
@@ -180,6 +182,7 @@ adminRouter.patch('/roles/:roleId', asyncHandler(async (req, res) => {
   if (req.body?.permissions !== undefined) patch.permissions = readPermissionBundle(req.body.permissions)
 
   await updateFields(T.roles, { roleId }, patch)
+  await recordAudit(req, 'role.update', { targetType: 'role', targetId: roleId })
   res.json({ ok: true, role: { ...role, ...patch } })
 }))
 
@@ -196,6 +199,7 @@ adminRouter.delete('/roles/:roleId', asyncHandler(async (req, res) => {
   }
 
   await deleteItem(T.roles, { roleId })
+  await recordAudit(req, 'role.delete', { targetType: 'role', targetId: roleId, detail: role.name })
   res.json({ ok: true })
 }))
 
@@ -238,6 +242,7 @@ adminRouter.post('/users', asyncHandler(async (req, res) => {
 
   await putItem(T.users, user)
   await upsertPasswordCredential(email, user.userId, password)
+  await recordAudit(req, 'user.create', { targetType: 'user', targetId: user.userId, detail: user.email })
   res.status(201).json({ user })
 }))
 
@@ -302,6 +307,11 @@ adminRouter.patch('/users/:userId', asyncHandler(async (req, res) => {
     await upsertPasswordCredential(updatedEmail, target.userId, nextPassword)
   }
 
+  await recordAudit(req, 'user.update', {
+    targetType: 'user',
+    targetId: target.userId,
+    detail: Object.keys(patch).join(',')
+  })
   res.json({ ok: true })
 }))
 
@@ -315,6 +325,7 @@ adminRouter.delete('/users/:userId', asyncHandler(async (req, res) => {
   assertNotSuperAdmin(target)
   await deleteItem(T.users, { userId: req.params.userId })
   await deleteItem(T.credentials, { email: target.email }).catch(() => undefined)
+  await recordAudit(req, 'user.delete', { targetType: 'user', targetId: target.userId, detail: target.email })
   res.json({ ok: true })
 }))
 
@@ -364,6 +375,7 @@ adminRouter.post('/invites', asyncHandler(async (req, res) => {
   }
 
   await putItem(T.invites, invite)
+  await recordAudit(req, 'invite.create', { targetType: 'invite', targetId: invite.token, detail: email ?? 'link' })
   res.json({ invite, url: inviteUrl(invite.token) })
 }))
 
@@ -414,6 +426,7 @@ adminRouter.post('/workspace-invites', asyncHandler(async (req, res) => {
   }
 
   await putItem(T.invites, invite)
+  await recordAudit(req, 'workspace.invite.create', { targetId: invite.token, detail: orgName })
   res.json({ invite, url: inviteUrl(invite.token) })
 }))
 
@@ -422,6 +435,7 @@ adminRouter.delete('/workspace-invites/:token', asyncHandler(async (req, res) =>
   const invite = await getItem<InviteRecord>(T.invites, { token: req.params.token })
   if (!invite || invite.kind !== 'workspace') throw new HttpError(404, 'Invite not found')
   await updateFields(T.invites, { token: req.params.token }, { status: 'revoked' })
+  await recordAudit(req, 'workspace.invite.revoke', { targetId: req.params.token })
   res.json({ ok: true })
 }))
 
@@ -430,6 +444,7 @@ adminRouter.delete('/invites/:token', asyncHandler(async (req, res) => {
   if (!invite || invite.kind === 'workspace') throw new HttpError(404, 'Invite not found')
   assertSameOrg(invite.orgId, orgIdOf(req.user!))
   await updateFields(T.invites, { token: req.params.token }, { status: 'revoked' })
+  await recordAudit(req, 'invite.revoke', { targetType: 'invite', targetId: req.params.token })
   res.json({ ok: true })
 }))
 
@@ -477,6 +492,7 @@ adminRouter.patch('/workspaces/:orgId/plan', asyncHandler(async (req, res) => {
   if (!org) throw new HttpError(404, 'Workspace not found')
   const plan = oneOf(req.body?.plan, PLAN_ORDER, 'plan') as PlanKey
   await updateFields(T.orgs, { orgId: org.orgId }, { plan, updatedAt: nowIso() })
+  await recordAudit(req, 'workspace.plan.update', { orgId: org.orgId, targetType: 'workspace', targetId: org.orgId, detail: plan })
   res.json({ ok: true, workspace: { ...org, plan } })
 }))
 

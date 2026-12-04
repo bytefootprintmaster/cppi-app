@@ -19,6 +19,7 @@ import { formsRouter } from './routes/forms'
 import { contractorRouter } from './routes/contractor'
 import { inboundRouter, inboundWebhook } from './routes/inbound'
 import { integrationsRouter } from './routes/integrations'
+import { privacyRouter } from './routes/privacy'
 
 const app = express()
 app.disable('x-powered-by')
@@ -48,6 +49,7 @@ app.use('/api/contractor', contractorRouter)
 app.use('/api/inbound', inboundRouter)
 app.use('/api/chat', chatRouter)
 app.use('/api/integrations', integrationsRouter)
+app.use('/api/privacy', privacyRouter)
 
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Not found' })

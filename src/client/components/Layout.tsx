@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { isAdminRole, useAuth } from '../lib/auth'
+import { isAdminRole, isSuperAdminRole, useAuth } from '../lib/auth'
 import { SiteReportsProvider, useSiteReports } from '../lib/siteReports'
 import { WhatsNewProvider, useWhatsNew } from '../lib/whatsNew'
 import { Avatar, Button } from './ui'
@@ -99,6 +99,9 @@ function Shell() {
   // Reports are addressed to admins and managers; nobody else sees the inbox
   // or the field view they review.
   const reviewsReports = user?.role === 'admin' || user?.role === 'manager'
+  // Super admins can preview the field experience without receiving the
+  // customer reports inbox, which remains limited to admins and managers.
+  const canPreviewInspector = reviewsReports || isSuperAdminRole(user?.role)
 
   useEffect(() => {
     localStorage.setItem(SIDEBAR_KEY, collapsed ? '1' : '0')
@@ -178,11 +181,10 @@ function Shell() {
                 badge={unread}
               />
             ) : null}
-            {/* Opens the real four-button capture screen a site inspector gets,
-                so an admin or a manager can see the field app first-hand. The
-                field header carries a "Back to office" link for anyone without
-                the inspector surface. */}
-            {reviewsReports ? (
+            {/* Opens the real four-button capture screen for admins, managers,
+                and super admins to preview. The field header carries a "Back
+                to office" link for anyone without the inspector surface. */}
+            {canPreviewInspector ? (
               <NavItem
                 to="/inspector"
                 icon={<IconCamera />}

@@ -21,6 +21,7 @@ import {
 } from '../integrations/google'
 import { decryptSecret } from '../integrations/crypto'
 import { accessTokenFor, getConnection, removeConnection, saveConnection } from '../integrations/store'
+import { recordAudit } from '../compliance'
 
 /**
  * Settings → Integrate. A user connects their Google account once; from then on
@@ -79,6 +80,14 @@ integrationsRouter.get('/google/callback', asyncHandler(async (req, res) => {
       scopes: tokens.scope ? tokens.scope.split(' ') : [],
       refreshToken: tokens.refreshToken
     })
+    await recordAudit(req, 'integration.google.connect', {
+      orgId: user.orgId,
+      targetType: 'integration',
+      targetId: 'google',
+      detail: email,
+      actorId: userId,
+      actorEmail: email
+    })
     res.redirect(`${settings}?integration=google&connected=1`)
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Could not connect Google'
@@ -92,6 +101,11 @@ integrationsRouter.delete('/google', requireAuth, asyncHandler(async (req, res) 
     // Sever the grant at Google too, not just our copy of it.
     await revokeToken(decryptSecret(record.refreshToken))
     await removeConnection(req.user!.userId)
+    await recordAudit(req, 'integration.google.disconnect', {
+      targetType: 'integration',
+      targetId: 'google',
+      detail: record.email
+    })
   }
   res.json({ ok: true })
 }))
@@ -154,5 +168,10 @@ integrationsRouter.post('/drive/import', requireAuth, asyncHandler(async (req, r
   if (images > 0) await bumpOrgCounter(orgId, 'images', images)
   await updateFields(T.sites, { siteId: site.siteId }, { updatedAt: new Date().toISOString() })
 
+  await recordAudit(req, 'integration.drive.import', {
+    targetType: 'site',
+    targetId: site.siteId,
+    detail: `${imported.length} file(s)`
+  })
   res.json({ imported, count: imported.length })
 }))

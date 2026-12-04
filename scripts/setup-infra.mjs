@@ -54,6 +54,11 @@ const TABLE_DEFS = [
   // Connected Google accounts (Gmail read + Drive import). One row per user;
   // the refresh token inside is encrypted at rest.
   { name: `${prefix}google_connections`, hash: 'userId' },
+  // Compliance. audit_log records who did what and when (append-only, keyed by
+  // workspace or 'platform'); incidents is the breach register PIPEDA/Law 25
+  // expect, kept for reporting and for the 24-month retention rule.
+  { name: `${prefix}audit_log`, hash: 'scope', range: 'logId' },
+  { name: `${prefix}incidents`, hash: 'scope', range: 'incidentId' },
   {
     name: `${prefix}invites`,
     hash: 'token',

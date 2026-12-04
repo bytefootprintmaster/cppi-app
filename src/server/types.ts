@@ -1028,6 +1028,81 @@ export interface ChatMessageRecord {
   createdAt: string
 }
 
+/* ------------------------------- compliance ------------------------------- */
+
+/**
+ * The audit trail and the breach register are keyed by `scope`: a workspace id
+ * for anything done inside one customer's tenant, or {@link PLATFORM_SCOPE} for
+ * platform-level actions a super admin takes. Splitting by scope keeps one
+ * customer's trail out of another's.
+ */
+export const PLATFORM_SCOPE = 'platform'
+
+/**
+ * One append-only audit row. It answers "who did what, to which record, and
+ * when" — the record of processing a privacy authority expects to see. Rows are
+ * never edited or deleted by the app.
+ */
+export interface AuditLogRecord {
+  /** Workspace id, or `platform`. */
+  scope: string
+  /** `${at}#${uuid}` — a sort key that orders the trail chronologically. */
+  logId: string
+  at: string
+  /** A short verb, e.g. `user.create`, `privacy.account.delete`. */
+  action: string
+  actorId?: string
+  actorEmail?: string
+  actorRole?: string
+  /** Workspace the action happened in, carried even for platform-scope rows. */
+  orgId?: string
+  /** What was acted on, e.g. `user` / `site` / `integration`. */
+  targetType?: string
+  targetId?: string
+  /** Free-text context. Never a secret. */
+  detail?: string
+  ip?: string
+  userAgent?: string
+}
+
+/** How serious a privacy incident is. */
+export type IncidentSeverity = 'low' | 'medium' | 'high'
+/** Where an incident sits in its lifecycle. */
+export type IncidentStatus = 'open' | 'contained' | 'closed'
+
+/**
+ * One row of the privacy incident / breach register. PIPEDA expects a record of
+ * every breach — reportable or not — kept for at least 24 months, and Law 25
+ * expects a breach log; this is that record, with the fields that decide whether
+ * the regulator and the affected people must be told.
+ */
+export interface IncidentRecord {
+  /** Workspace id, or `platform`. */
+  scope: string
+  incidentId: string
+  title: string
+  description: string
+  /** When the breach was discovered — the clock for reporting duties. */
+  discoveredAt: string
+  severity: IncidentSeverity
+  /** Whether personal information was involved at all. */
+  personalDataInvolved: boolean
+  /** Whether there is a real risk of significant harm — PIPEDA's reporting test. */
+  riskOfSignificantHarm: boolean
+  /** Rough count of the people affected, when known. */
+  affectedCount?: number
+  /** Steps taken to contain it. */
+  containment?: string
+  /** When the OPC / supervisory authority was notified, if it was. */
+  reportedToRegulatorAt?: string
+  /** When the affected individuals were notified, if they were. */
+  individualsNotifiedAt?: string
+  status: IncidentStatus
+  createdBy: string
+  createdAt: string
+  updatedAt: string
+}
+
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {

@@ -25,6 +25,10 @@ export const T = {
   invites: `${env.TABLE_PREFIX}invites`,
   /** Connected Google accounts (Gmail read + Drive import). One row per user. */
   googleConnections: `${env.TABLE_PREFIX}google_connections`,
+  /** Append-only audit trail: one row per mutating action, keyed by scope. */
+  auditLog: `${env.TABLE_PREFIX}audit_log`,
+  /** Privacy incident / breach register, keyed by scope. */
+  incidents: `${env.TABLE_PREFIX}incidents`,
   /** Role definitions: the three built-ins plus any custom roles an admin adds. */
   roles: `${env.TABLE_PREFIX}roles`,
   sites: `${env.TABLE_PREFIX}sites`,
@@ -120,6 +124,10 @@ interface QueryOpts {
   FilterExpression?: string
   IndexName?: string
   ConsistentRead?: boolean
+  /** Newest-first when false. Defaults to oldest-first. */
+  ScanIndexForward?: boolean
+  /** Read at most one page of this many rows, instead of paging through everything. */
+  Limit?: number
 }
 
 export async function queryAll<Item>(table: string, opts: QueryOpts): Promise<Item[]> {
@@ -130,6 +138,8 @@ export async function queryAll<Item>(table: string, opts: QueryOpts): Promise<It
       new QueryCommand({ TableName: table, ...opts, ExclusiveStartKey })
     )
     for (const item of res.Items ?? []) items.push(item as Item)
+    // A limit asks for a single, bounded page (e.g. the newest N audit rows).
+    if (opts.Limit) break
     ExclusiveStartKey = res.LastEvaluatedKey as Record<string, unknown> | undefined
   } while (ExclusiveStartKey)
   return items

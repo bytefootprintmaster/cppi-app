@@ -1655,7 +1655,13 @@ tr.drop-target > td {
 
 /* Small tablets and large phones — nav collapses behind a hamburger */
 @media (max-width: 860px) {
-  .app-shell { flex-direction: column; }
+  .app-shell {
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    overflow-x: clip;
+  }
+  .main { width: 100%; min-width: 0; }
 
   /* Slim app bar carrying a tiny logo and the drawer trigger. */
   .mobile-bar {
@@ -1754,6 +1760,13 @@ tr.drop-target > td {
 @media (max-width: 640px) {
   body { font-size: 14.5px; }
   h1 { font-size: 22px; }
+  /* iOS Safari zooms the page to focus controls below 16px, which can leave
+     the viewport horizontally panned and make the app look cropped. */
+  .input,
+  .select,
+  .textarea {
+    font-size: 16px;
+  }
 
   .topbar { flex-direction: column; align-items: stretch; gap: 10px; }
   .topbar .row { width: 100%; }
@@ -3376,23 +3389,185 @@ tr.drop-target > td {
 .mform-result-row dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
 
 /* Packaging / plan matrix. */
-.plan-card { display: flex; flex-direction: column; gap: 4px; }
-.plan-card.is-current { border-color: var(--green-700); box-shadow: 0 0 0 1px var(--green-700) inset; }
-.plan-features { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
-.plan-features li { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: var(--ink); }
-.plan-features li svg { flex-shrink: 0; margin-top: 1px; color: var(--green-700); }
-.plan-workspaces { display: flex; flex-direction: column; }
+
+/* The current phase, pulled out as the page's headline. */
+.plan-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 24px 26px;
+  background: linear-gradient(135deg, var(--green-800), var(--green-600));
+  border-color: var(--green-700);
+  color: #fff;
+}
+.plan-hero-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.plan-hero-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--green-200);
+}
+.plan-hero-title { font-size: 30px; color: #fff; }
+.plan-hero-tagline { font-size: 14px; color: var(--green-100); max-width: 64ch; }
+.plan-hero-workspace {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+}
+.plan-hero-workspace svg { color: var(--green-200); }
+.plan-hero-slug { font-weight: 500; color: var(--green-200); }
+.plan-hero-badge {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  gap: 1px;
+  width: 94px;
+  height: 94px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+}
+.plan-hero-phase-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--green-100);
+}
+.plan-hero-phase-num { font-size: 30px; font-weight: 800; line-height: 1; color: #fff; }
+
+/* The ladder of phases. */
+.plan-grid { margin-top: 16px; }
+.plan-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 22px 20px 20px;
+  overflow: hidden;
+  transition: transform 0.14s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+.plan-card:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+.plan-card-accent {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 4px;
+  background: var(--line-strong);
+}
+.plan-card.is-current {
+  border-color: var(--green-600);
+  box-shadow: var(--shadow), 0 0 0 1px var(--green-600) inset;
+}
+.plan-card.is-current .plan-card-accent { background: linear-gradient(90deg, var(--green-600), var(--green-400)); }
+.plan-card-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.plan-phase-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--green-700);
+  background: var(--green-50);
+  border: 1px solid var(--green-100);
+}
+.plan-card-name { font-size: 20px; margin-top: 8px; }
+.plan-card-tagline { font-size: 13.5px; color: var(--muted); }
+.plan-features {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.plan-features li { display: flex; align-items: flex-start; gap: 9px; font-size: 13.5px; color: var(--ink); }
+.plan-features li svg { flex-shrink: 0; margin-top: 1px; color: var(--green-600); }
+
+/* Super-admin: every workspace and the phase it sits on. */
+.plan-workspaces-card { margin-top: 16px; }
+.plan-workspaces { display: flex; flex-direction: column; padding: 4px 20px; }
 .plan-workspace-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 16px;
   flex-wrap: wrap;
-  padding: 12px 0;
+  padding: 14px 0;
   border-bottom: 1px solid var(--line);
 }
 .plan-workspace-row:last-child { border-bottom: none; }
+.plan-workspace-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .plan-workspace-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-seg-wrap { display: inline-flex; align-items: center; gap: 10px; }
+.plan-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--slate-bg);
+  border: 1px solid var(--line);
+}
+.plan-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 14px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+.plan-seg-btn:hover:not(:disabled) { color: var(--green-700); }
+.plan-seg-btn.active {
+  background: var(--surface);
+  color: var(--green-700);
+  box-shadow: var(--shadow-sm);
+}
+.plan-seg-btn:disabled { cursor: default; }
+.plan-seg-btn.active:disabled { opacity: 1; }
+.plan-seg-btn svg { color: var(--green-600); }
+
+.spinner-sm { width: 15px; height: 15px; border-width: 2px; }
+
+/* The hero stacks, and the phase marker becomes a pill instead of a disc. */
+@media (max-width: 720px) {
+  .plan-hero { flex-direction: column; align-items: flex-start; gap: 14px; padding: 20px; }
+  .plan-hero-title { font-size: 25px; }
+  .plan-hero-badge {
+    display: inline-flex;
+    flex-direction: row;
+    width: auto;
+    height: auto;
+    gap: 6px;
+    padding: 6px 14px;
+    border-radius: 999px;
+  }
+  .plan-hero-phase-num { font-size: 15px; }
+
+  .plan-workspaces { padding: 4px 16px; }
+  .plan-workspace-row { flex-direction: column; align-items: stretch; gap: 10px; }
+  .plan-seg-wrap { width: 100%; }
+  .plan-seg { width: 100%; }
+  .plan-seg-btn { flex: 1; justify-content: center; }
+}
 
 /* Contractor portal: scopes of work and white-label invoices. */
 .contract-list { display: flex; flex-direction: column; }
