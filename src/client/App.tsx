@@ -12,6 +12,7 @@ import { SearchPage } from './pages/Search'
 import { RegulationsPage } from './pages/Regulations'
 import { ChatPage } from './pages/Chat'
 import { SettingsPage } from './pages/Settings'
+import { WhatsNewPage } from './pages/WhatsNew'
 import { AdminInvitesPage } from './pages/AdminInvites'
 import { AdminUsersPage } from './pages/AdminUsers'
 import { AdminWorkspacePage } from './pages/AdminWorkspace'
@@ -88,6 +89,7 @@ export default function App() {
           <Route path="/regulations" element={<RegulationsPage />} />
           <Route path="/chat" element={<ChatPage />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/whats-new" element={<WhatsNewPage />} />
           <Route
             path="/site-reports"
             element={

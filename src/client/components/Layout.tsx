@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { isAdminRole, useAuth } from '../lib/auth'
 import { SiteReportsProvider, useSiteReports } from '../lib/siteReports'
+import { WhatsNewProvider, useWhatsNew } from '../lib/whatsNew'
 import { Avatar, Button } from './ui'
 import {
   IconBuilding,
@@ -17,6 +18,7 @@ import {
   IconScale,
   IconSearch,
   IconSettings,
+  IconSparkle,
   IconUsers,
   IconX
 } from './icons'
@@ -77,7 +79,9 @@ function NavItem({
 export function Layout() {
   return (
     <SiteReportsProvider>
-      <Shell />
+      <WhatsNewProvider>
+        <Shell />
+      </WhatsNewProvider>
     </SiteReportsProvider>
   )
 }
@@ -85,6 +89,7 @@ export function Layout() {
 function Shell() {
   const { user, signOut } = useAuth()
   const { unread } = useSiteReports()
+  const { unseen } = useWhatsNew()
   const navigate = useNavigate()
   const location = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -190,6 +195,15 @@ function Shell() {
                 gets its own Settings page, not only an administrator. */}
             <div className="nav-label">Workspace</div>
             <NavItem to="/settings" icon={<IconSettings />} label="Settings" pathname={location.pathname} />
+            {/* The changelog every role can read; the badge clears once the
+                newest release has been opened. */}
+            <NavItem
+              to="/whats-new"
+              icon={<IconSparkle />}
+              label="What's new"
+              pathname={location.pathname}
+              badge={unseen}
+            />
 
             {isAdminRole(user?.role) ? (
               <>

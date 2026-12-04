@@ -49,6 +49,35 @@ export async function createProject(page: Page, name: string, city = 'Toronto') 
   await expect(page.getByRole('link', { name: `Open ${name}` })).toBeVisible({ timeout: 20_000 })
 }
 
+/**
+ * Create a project that already carries a pin, as the signed-in admin, so map
+ * surfaces render without waiting on the live geocoder. The auth token lives in
+ * localStorage, so read it into the request's Authorization header first.
+ */
+export async function createLocatedProject(page: Page, name: string, city = 'Toronto') {
+  await page.goto('/')
+  const token = await page.evaluate(() => localStorage.getItem('cppi.token'))
+  const response = await page.request.post('/api/sites', {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    data: { name, city, lat: 43.6532, lng: -79.3832 }
+  })
+  if (!response.ok()) throw new Error(`Could not create project ${name}: ${response.status()}`)
+}
+
+/**
+ * Open a created project's detail page and optionally switch to one of its tabs.
+ * The project heading confirms the page is the one we asked for before any tab
+ * is clicked, so a slow load never turns into a wrong-element click.
+ */
+export async function openProject(page: Page, name: string, tab?: string) {
+  await page.goto('/sites')
+  await page.getByRole('link', { name: `Open ${name}` }).click()
+  await expect(page.getByRole('heading', { name })).toBeVisible({ timeout: 20_000 })
+  if (tab) {
+    await page.getByRole('tab', { name: tab }).click()
+  }
+}
+
 /** Delete a project through its card overflow menu and wait for it to disappear. */
 export async function deleteProject(page: Page, name: string) {
   await page.goto('/sites')
